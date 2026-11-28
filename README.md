@@ -49,11 +49,13 @@ The macOS distribution build is sandboxed with outgoing network access. The work
 
 ## License
 
-Day-Plan’s application code and original assets are licensed under the GNU General Public License, version 2 or (at your option) any later version. [GPL version 2 license text](LICENSE.txt)
+Day-Plan’s application code is licensed under the GNU General Public License, version 2 or (at your option) any later version. [GPL version 2 license text](LICENSE.txt)
 
 The Day framework and its native runner templates use the Mozilla Public License 2.0. Other dependencies retain their own licenses and notices. [Day dependency license](LICENSES/MPL-2.0.txt)
 
 For each release, review direct and transitive dependencies for public source, DFSG-compliant licenses, and terms that permit distribution with Day-Plan through its stores. For each prebuilt dependency, record its source revision, build instructions, build environment, and evidence that rebuilding reproduces the shipped binary. [App Fair inclusion criteria](https://appfair.org/docs/inclusion-criteria/#license-and-dependencies)
+
+Original artwork and other app-owned resources, including translations, icons, audio, and data, are licensed under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/) (`CC-BY-SA-4.0`). Third-party resources retain their own licenses and attribution.
 
 ## Release dependency policy
 
