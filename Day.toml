@@ -31,10 +31,6 @@ google-play-id = "org.appfair.app.SkipNotes"
 [permissions]
 biometrics = true
 
-# Day's connectivity component reads the Android network state for synchronization.
-[permissions.raw]
-android = ["android.permission.ACCESS_NETWORK_STATE"]
-
 [sandbox.macos-appkit]
 enabled = true
 network-client = true

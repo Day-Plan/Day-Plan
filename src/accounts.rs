@@ -8,7 +8,7 @@ use crate::{
 use day::prelude::*;
 use day_sync_webdav::{
     WebDavStore,
-    webdav::{Authentication, Client, Endpoint},
+    webdav::{Authentication, Client, Endpoint, Policy},
 };
 
 fn store(url: &str, user: &str, password: String) -> Result<WebDavStore, Failure> {
@@ -18,6 +18,13 @@ fn store(url: &str, user: &str, password: String) -> Result<WebDavStore, Failure
             .authentication(Authentication::Basic {
                 username: user.into(),
                 password,
+            })
+            // Plans are small, so they sync on any connection, metered and data-saving ones
+            // included. The default policy waits for an unmetered one.
+            .policy(Policy {
+                allow_expensive: true,
+                allow_constrained: true,
+                ..Policy::default()
             })
             .build(),
     ))
