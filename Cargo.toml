@@ -68,7 +68,7 @@ unwrap_used = "warn"
 [workspace]
 
 [workspace.package]
-version = "1.0.2"
+version = "1.0.3"
 
 [package.metadata.day.web]
 modules = ["platform/web/storage.js"]
