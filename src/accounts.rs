@@ -207,29 +207,57 @@ pub fn page(sc: Scene) -> impl Piece {
     let url = Signal::new(String::new());
     let user = Signal::new(String::new());
     let pass = Signal::new(String::new());
+    let expanded = Signal::new(sc.servers.with(Vec::is_empty));
+    watch(
+        move || sc.servers.with(Vec::len),
+        move |count, previous| {
+            if let Some(previous) = previous {
+                if *count == 0 {
+                    expanded.set(true);
+                } else if count > previous {
+                    expanded.set(false);
+                }
+            }
+        },
+    );
     scroll(
         form((
-            section((
-                label(res::str::server_intro()).secondary(),
-                labeled(
-                    res::str::server_url(),
-                    text_field(url).id(day::id!(server_url)),
-                ),
-                labeled(
-                    res::str::username(),
-                    text_field(user).id(day::id!(server_user)),
-                ),
-                labeled(
-                    res::str::password(),
-                    secure_field(pass).id(day::id!(server_password)),
-                ),
-                button(res::str::connect())
-                    .prominent()
-                    .enabled(move || !sc.busy.get())
-                    .id(day::id!(connect))
-                    .action(move || connect(sc, url.get_untracked(), user.get_untracked(), pass)),
-            ))
-            .title(res::str::connect_server()),
+            disclosure_group(
+                move || {
+                    if sc.servers.with(Vec::is_empty) {
+                        res::str::connect_server()
+                    } else {
+                        res::str::connect_another_server()
+                    }
+                    .format()
+                },
+                move || {
+                    section((
+                        label(res::str::server_intro()).secondary(),
+                        labeled(
+                            res::str::server_url(),
+                            text_field(url).id(day::id!(server_url)),
+                        ),
+                        labeled(
+                            res::str::username(),
+                            text_field(user).id(day::id!(server_user)),
+                        ),
+                        labeled(
+                            res::str::password(),
+                            secure_field(pass).id(day::id!(server_password)),
+                        ),
+                        button(res::str::connect())
+                            .prominent()
+                            .enabled(move || !sc.busy.get())
+                            .id(day::id!(connect))
+                            .action(move || {
+                                connect(sc, url.get_untracked(), user.get_untracked(), pass)
+                            }),
+                    ))
+                },
+            )
+            .expanded(expanded)
+            .id(day::id!(server_connection)),
             section((
                 each(
                     items(move || sc.servers.get(), |a: &(String, String)| a.0.clone()),

@@ -111,3 +111,4 @@ item_count = { $count ->
     [one] One item
    *[other] { $count } items
     }
+connect_another_server = Connect another server

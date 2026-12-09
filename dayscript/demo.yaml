@@ -47,4 +47,9 @@ flow:
   - screenshot: lists
   - navigate: { route: servers }
   - wait_for: { id: server_url }
+  - input: { id: server_url, text: "https://example.test/planner/" }
+  - tap: { id: server_connection }
+  - assert_missing: { id: server_url }
   - assert_visible: { id: sync_now }
+  - tap: { id: server_connection }
+  - assert_text: { id: server_url, text: "https://example.test/planner/" }
