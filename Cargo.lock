@@ -584,7 +584,7 @@ dependencies = [
 
 [[package]]
 name = "day-plan"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "day-app",
  "day-build",
