@@ -7,7 +7,7 @@ contact-phone = "3107337836"
 review-notes = """
 The planner opens in Inbox and works offline without an account. Enter a task in the capture field and press Add, then enter notes and steps in its detail view. Mark the task important or add it to My Day. Use Manage lists and groups to create a list, then choose that list in the item's details. Completed and trashed items can be reopened and restored.
 
-Sync is optional. To try it, supply a writable HTTPS WebDAV collection, username and app password under Sync servers. The app creates its own day-plan-v1 folder. Each connected collection receives the same planner. No App Fair service or review login is required to use the planner.
+Sync is optional. To try it, supply a writable HTTPS WebDAV collection, username and app password under WebDAV sync. The app creates its own day-plan-v1 folder. Use the same folder on each device. No App Fair service or review login is required to use the planner.
 """
 
 [storefront.metadata]

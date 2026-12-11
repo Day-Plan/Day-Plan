@@ -76,12 +76,6 @@ fn from_link(raw: &str) -> Option<scene::Draft> {
 }
 
 pub fn root() -> impl Piece {
-    let prefs = Preferences::new()
-        .about(About::from_manifest().website("https://github.com/Day-Plan/Day-Plan"))
-        .group(general_group(res::locales::ALL))
-        // The App Fair group: about the project, the donation link, the other App Fair apps.
-        .provider(&day_piece_appfair::APP_FAIR)
-        .install();
     let attempt = Signal::new(0u32);
     switch(
         move || attempt.get(),
@@ -103,6 +97,12 @@ pub fn root() -> impl Piece {
                 .padding(Space::XL)
                 .any();
             };
+            let prefs = Preferences::new()
+                .about(About::from_manifest().website("https://github.com/Day-Plan/Day-Plan"))
+                .group(general_group(res::locales::ALL))
+                .group(accounts::settings(sc))
+                .provider(&day_piece_appfair::APP_FAIR)
+                .install();
             sc.advance_regular();
             reminders::install(sc);
             day::on_open_url(move |url| {
@@ -170,7 +170,7 @@ pub fn root() -> impl Piece {
                     }
                 }
             });
-            navigation::shell(sc, prefs.clone()).any()
+            navigation::shell(sc, prefs).any()
         },
     )
 }

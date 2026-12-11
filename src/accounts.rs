@@ -1,14 +1,17 @@
 // Copyright © The Daybrite Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{
+    database::Account,
     res,
     scene::Scene,
     sync::{Failure, exchange},
 };
 use day::prelude::*;
+use day_piece_settings::{Group, Section, rows};
+use day_piece_webdav_settings::{AccountFields, Labels, SectionLabels, account_sections};
 use day_sync_webdav::{
     WebDavStore,
-    webdav::{Authentication, Client, Endpoint, Policy},
+    webdav::{Authentication, Client, ConnectionStep, Endpoint, Error, Policy, ResourcePath},
 };
 
 fn store(url: &str, user: &str, password: String) -> Result<WebDavStore, Failure> {
@@ -53,17 +56,28 @@ fn report(e: Failure) -> String {
     }
     .format()
 }
-async fn password(sc: Scene, url: &str, user: &str) -> Result<String, Failure> {
-    if let Some(p) = sc
-        .passwords
-        .with_untracked(|m| m.get(&(url.into(), user.into())).cloned())
+fn saved_password(sc: Scene) -> String {
+    if let Some(p) = sc.password.get_untracked() {
+        return p;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(a) = sc.account.get_untracked()
+        && !crate::walkthrough()
+        && let Ok(s) = day_part_keychain::get(&key(&a.url, &a.username))
     {
+        return s.as_str().unwrap_or_default().to_owned();
+    }
+    String::new()
+}
+
+async fn password(sc: Scene, account: &Account) -> Result<String, Failure> {
+    if let Some(p) = sc.password.get_untracked() {
         return Ok(p);
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
         let reason = res::str::credential_reason().format();
-        let secret = day_part_keychain::get_future(&key(url, user), &reason)
+        let secret = day_part_keychain::get_future(&key(&account.url, &account.username), &reason)
             .await
             .map_err(|_| Failure::Credentials)?;
         secret
@@ -73,236 +87,265 @@ async fn password(sc: Scene, url: &str, user: &str) -> Result<String, Failure> {
     }
     #[cfg(target_arch = "wasm32")]
     {
+        let _ = account;
         Err(Failure::Credentials)
     }
 }
+
 pub fn sync(sc: Scene) {
-    if sc.busy.get_untracked() || sc.servers.with_untracked(Vec::is_empty) {
+    if sc.busy.get_untracked() {
         return;
     }
+    let Some(account) = sc.account.get_untracked() else {
+        return;
+    };
     sc.busy.set(true);
     sc.dirty.set(false);
     sc.sync_message.set(res::str::syncing().format());
     sc.owner.enter(|| {
         day::task(async move {
-            let servers = sc.servers.get_untracked();
-            let db = sc.db.get_untracked();
-            let mut errors = std::collections::BTreeMap::new();
-            let mut stores = vec![];
-            for (url, user) in &servers {
-                match password(sc, url, user)
-                    .await
-                    .and_then(|p| store(url, user, p))
-                {
-                    Ok(store) => stores.push((url.clone(), store)),
-                    Err(e) => {
-                        errors.insert(url.clone(), e);
-                    }
-                }
+            let result = async {
+                let p = password(sc, &account).await?;
+                let store = store(&account.url, &account.username, p)?;
+                exchange(&sc.db.get_untracked(), &store, |d| sc.accept(d)).await
             }
-            // Second sweep relays changes from later servers back to earlier servers.
-            for _ in 0..if stores.len() > 1 { 2 } else { 1 } {
-                for (url, store) in &stores {
-                    if let Err(e) = exchange(&db, store, |d| sc.accept(d)).await {
-                        errors.insert(url.clone(), e);
-                    } else {
-                        errors.remove(url);
-                    }
-                }
-            }
-            sc.sync_message.set(match errors.into_iter().next() {
-                Some((url, e)) => res::str::server_problem(res::str::ServerProblem {
-                    server: url,
+            .await;
+            sc.sync_message.set(match result {
+                Err(e) => res::str::server_problem(res::str::ServerProblem {
+                    server: account.url,
                     reason: report(e),
                 })
                 .format(),
-                None if sc.dirty.get_untracked() => res::str::sync_pending().format(),
-                None => res::str::synced().format(),
+                Ok(()) if sc.dirty.get_untracked() => res::str::sync_pending().format(),
+                Ok(()) => res::str::synced().format(),
             });
             sc.busy.set(false);
         })
     });
 }
 
-fn connect(sc: Scene, url: String, user: String, pwd: Signal<String>) {
+fn connection_error(error: Error) -> Failure {
+    match error {
+        Error::Status {
+            status: 401 | 403, ..
+        } => Failure::Access,
+        Error::Status { status: 507, .. } => Failure::Quota,
+        Error::Transport { .. } | Error::Deferred(_) => Failure::Network,
+        _ => Failure::Server,
+    }
+}
+
+async fn verify_folder(client: &Client, create_missing: bool) -> Result<(), Failure> {
+    match client.check_document_collection().await {
+        Ok(()) => return Ok(()),
+        Err(e)
+            if create_missing
+                && e.step == ConnectionStep::OpenCollection
+                && matches!(e.source, Error::Status { status: 404, .. }) => {}
+        Err(e) => return Err(connection_error(e.source)),
+    }
+    match client.mkcol(&ResourcePath::root()).await {
+        Ok(_) | Err(Error::Status { status: 405, .. }) => {}
+        Err(e) => return Err(connection_error(e)),
+    }
+    client
+        .check_document_collection()
+        .await
+        .map_err(|e| connection_error(e.source))
+}
+
+fn forget_credential(previous: Option<&Account>, next: Option<&Account>) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if !crate::walkthrough()
+        && let Some(old) = previous
+        && !next.is_some_and(|new| new.url == old.url && new.username == old.username)
+    {
+        let _ = day_part_keychain::remove(&key(&old.url, &old.username));
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = (previous, next);
+}
+
+fn connect(
+    sc: Scene,
+    changing: Signal<bool>,
+    url: String,
+    folder: String,
+    username: String,
+    p: String,
+) {
     if sc.busy.get_untracked() {
         return;
     }
-    let p = pwd.get_untracked();
-    if user.trim().is_empty() || p.is_empty() {
-        sc.sync_message.set(res::str::sync_credentials().format());
-        return;
-    }
-    let Ok(client) = store(url.trim(), user.trim(), p.clone()) else {
+    let Ok(store) = store(&url, &username, p.clone()) else {
         sc.sync_message.set(res::str::url_hint().format());
         return;
     };
-    let url = client.client().endpoint().as_str().to_owned();
-    let user = user.trim().to_owned();
-    pwd.set(String::new());
+    let account = Account {
+        url: store.client().endpoint().as_str().to_owned(),
+        username,
+        folder: Some(folder),
+    };
+    let previous = sc.account.get_untracked();
+    let create_missing = previous.as_ref().is_none_or(|a| a.url != account.url)
+        && account.folder.as_deref().is_some_and(|f| !f.is_empty());
     sc.busy.set(true);
     sc.sync_message.set(res::str::checking().format());
     sc.owner.enter(|| {
         day::task(async move {
             let result = async {
-                client.client().check_document_collection().await.map_err(
-                    |failure| match failure.source {
-                        day_sync_webdav::webdav::Error::Status {
-                            status: 401 | 403, ..
-                        } => Failure::Access,
-                        _ => Failure::Server,
-                    },
-                )?;
+                verify_folder(store.client(), create_missing).await?;
                 #[cfg(not(target_arch = "wasm32"))]
                 if !crate::walkthrough() {
                     day_part_keychain::set(
-                        &key(&url, &user),
+                        &key(&account.url, &account.username),
                         &day_part_keychain::Secret::from(p.as_str()),
                         day_part_keychain::Protection::WhenUnlocked,
                     )
                     .map_err(|_| Failure::Credentials)?;
                 }
-                sc.db
-                    .get_untracked()
-                    .server(&url, Some(&user))
-                    .map_err(|_| Failure::Storage)?;
-                sc.passwords.update(|m| {
-                    m.retain(|(u, _), _| u != &url);
-                    m.insert((url, user), p);
-                });
-                sc.servers.set(
-                    sc.db
-                        .get_untracked()
-                        .servers()
-                        .map_err(|_| Failure::Storage)?,
-                );
-                Ok::<(), Failure>(())
+                if sc.db.get_untracked().set_account(Some(&account)).is_err() {
+                    // Discard the provisional secret for a new identity. The previous account is still active.
+                    forget_credential(Some(&account), previous.as_ref());
+                    return Err(Failure::Storage);
+                }
+                forget_credential(previous.as_ref(), Some(&account));
+                sc.password.set(Some(p));
+                sc.account.set(Some(account));
+                changing.set(false);
+                Ok(())
             }
             .await;
             sc.busy.set(false);
             match result {
-                Ok(()) => {
-                    sync(sc);
-                }
+                Ok(()) => sync(sc),
                 Err(e) => sc.sync_message.set(report(e)),
             }
         })
     });
 }
-fn disconnect(sc: Scene, url: String, user: String) {
+
+fn disconnect(sc: Scene, changing: Signal<bool>) {
     if sc.busy.get_untracked() {
         return;
     }
-    let db = sc.db.get_untracked();
-    let result = db.server(&url, None).and_then(|()| db.servers());
-    match result {
-        Ok(servers) => {
-            sc.servers.set(servers);
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                if !crate::walkthrough() {
-                    let _ = day_part_keychain::remove(&key(&url, &user));
-                }
-            }
-            sc.passwords.update(|p| {
-                p.remove(&(url, user));
-            });
-            sc.sync_message.set(res::str::disconnected().format());
-        }
-        Err(_) => sc.sync_message.set(report(Failure::Storage)),
+    if sc.db.get_untracked().set_account(None).is_err() {
+        sc.sync_message.set(report(Failure::Storage));
+        return;
     }
+    forget_credential(sc.account.get_untracked().as_ref(), None);
+    sc.password.set(None);
+    sc.account.set(None);
+    changing.set(false);
+    sc.sync_message.set(res::str::disconnected().format());
 }
-pub fn page(sc: Scene) -> impl Piece {
-    let url = Signal::new(String::new());
-    let user = Signal::new(String::new());
-    let pass = Signal::new(String::new());
-    let expanded = Signal::new(sc.servers.with(Vec::is_empty));
-    watch(
-        move || sc.servers.with(Vec::len),
-        move |count, previous| {
-            if let Some(previous) = previous {
-                if *count == 0 {
-                    expanded.set(true);
-                } else if count > previous {
-                    expanded.set(false);
+
+pub fn settings(sc: Scene) -> Group {
+    let changing = Signal::new(false);
+    let configured = move || !changing.get() && sc.account.with(Option::is_some);
+    let busy = move || sc.busy.get();
+    let sections = account_sections(
+        move || {
+            let current = sc.account.get().filter(|_| !changing.get());
+            match current {
+                Some(a) => {
+                    // Legacy accounts stored the full collection URL. Preserve its exact
+                    // spelling; the shared form checks that the split round-trips.
+                    let folder = a.folder.or_else(|| {
+                        a.url
+                            .trim_end_matches('/')
+                            .rsplit('/')
+                            .next()
+                            .map(str::to_owned)
+                    });
+                    AccountFields {
+                        endpoint: a.url,
+                        saved_folder: folder,
+                        default_folder: "Day-Plan",
+                        username: a.username,
+                    }
                 }
+                None => AccountFields {
+                    endpoint: String::new(),
+                    saved_folder: None,
+                    default_folder: "Day-Plan",
+                    username: String::new(),
+                },
             }
         },
+        move || {
+            if configured() {
+                saved_password(sc)
+            } else {
+                String::new()
+            }
+        },
+        configured,
+        busy,
+        SectionLabels {
+            server_section: res::str::dav_server(),
+            account_section: res::str::dav_account(),
+            help: res::str::server_intro(),
+            fields: Labels {
+                endpoint: res::str::server_url(),
+                folder: res::str::dav_folder(),
+                invalid_address: res::str::url_hint(),
+                username: res::str::username(),
+                password: res::str::password(),
+                connect: res::str::connect(),
+                update: res::str::update_credentials(),
+            },
+        },
+        move |url, folder, user, password| connect(sc, changing, url, folder, user, password),
     );
-    scroll(
-        form((
-            disclosure_group(
-                move || {
-                    if sc.servers.with(Vec::is_empty) {
-                        res::str::connect_server()
+    let mut group = Group::new("webdav", res::str::servers()).icon(res::vectors::cloud);
+    for section in sections {
+        group = group.section(section);
+    }
+    group.section(
+        Section::new()
+            .row(rows::custom(move || {
+                switch(busy, move |working| {
+                    label(move || {
+                        let message = sc.sync_message.get();
+                        if message.is_empty() {
+                            res::str::no_sync_folder().format()
+                        } else {
+                            message
+                        }
+                    })
+                    .secondary()
+                    .id(if *working {
+                        day::id!(sync_progress)
                     } else {
-                        res::str::connect_another_server()
-                    }
-                    .format()
-                },
-                move || {
-                    section((
-                        label(res::str::server_intro()).secondary(),
-                        labeled(
-                            res::str::server_url(),
-                            text_field(url).id(day::id!(server_url)),
-                        ),
-                        labeled(
-                            res::str::username(),
-                            text_field(user).id(day::id!(server_user)),
-                        ),
-                        labeled(
-                            res::str::password(),
-                            secure_field(pass).id(day::id!(server_password)),
-                        ),
-                        button(res::str::connect())
-                            .prominent()
-                            .enabled(move || !sc.busy.get())
-                            .id(day::id!(connect))
-                            .action(move || {
-                                connect(sc, url.get_untracked(), user.get_untracked(), pass)
-                            }),
-                    ))
-                },
+                        day::id!(sync_status)
+                    })
+                })
+            }))
+            .row(
+                rows::action(res::str::sync_now(), move || sync(sc))
+                    .enabled(move || configured() && !busy())
+                    .id(day::id!(sync_now)),
             )
-            .expanded(expanded)
-            .id(day::id!(server_connection)),
-            section((
-                each(
-                    items(move || sc.servers.get(), |a: &(String, String)| a.0.clone()),
-                    move |s| {
-                        column((
-                            label(move || s.get().0),
-                            label(move || s.get().1).secondary(),
-                            button(res::str::disconnect())
-                                .enabled(move || !sc.busy.get())
-                                .action(move || {
-                                    let (u, n) = s.get();
-                                    disconnect(sc, u, n);
-                                }),
-                        ))
-                        .align(HAlign::Leading)
+            .row(
+                rows::action(
+                    move || {
+                        if changing.get() {
+                            res::str::cancel_change()
+                        } else {
+                            res::str::change_folder()
+                        }
+                        .format()
                     },
-                ),
-                button(res::str::sync_now())
-                    .id(day::id!(sync_now))
-                    .enabled(move || !sc.busy.get() && !sc.servers.with(Vec::is_empty))
-                    .action(move || sync(sc)),
-                switch(
-                    move || sc.busy.get(),
-                    move |busy| {
-                        label(move || sc.sync_message.get())
-                            .secondary()
-                            .id(if *busy {
-                                day::id!(sync_progress)
-                            } else {
-                                day::id!(sync_status)
-                            })
-                    },
-                ),
-            ))
-            .title(res::str::servers()),
-        ))
-        .padding(Space::L),
+                    move || changing.update(|value| *value = !*value),
+                )
+                .enabled(move || sc.account.with(Option::is_some) && !busy())
+                .id(day::id!(change_folder)),
+            )
+            .row(
+                rows::action(res::str::disconnect(), move || disconnect(sc, changing))
+                    .enabled(move || configured() && !busy())
+                    .id(day::id!(disconnect)),
+            ),
     )
 }

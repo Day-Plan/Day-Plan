@@ -32,10 +32,11 @@ def main():
     synced = step("assert_text", id="sync_status", key="synced")
     connect = [
         step("navigate", route="servers"), settle,
-        step("input", id="server_url", text=server),
-        step("input", id="server_user", text=user),
-        step("input", id="server_password", text=password),
-        step("tap", id="connect"), step("wait_for", id="sync_status", timeout_secs=60), synced,
+        step("input", id="dav_endpoint", text=server),
+        step("input", id="dav_folder", text=""),
+        step("input", id="dav_username", text=user),
+        step("input", id="dav_password", text=password),
+        step("tap", id="dav_connect"), step("wait_for", id="sync_status", timeout_secs=60), synced,
     ]
     lookup = [
         step("navigate", route="find"), settle,
@@ -54,7 +55,9 @@ def main():
         *connect, *lookup, step("assert_text", id="item_body", text="Written on UIKit"),
         step("input", id="item_body", text="Edited on Material"),
         step("toggle", id="item_done", value=True),
-        step("navigate", route="servers"), settle, step("tap", id="sync_now"), step("wait_for", id="sync_status", timeout_secs=60), synced,
+        step("navigate", route="inbox"), step("wait_for", id="planner_refresh"),
+        step("toggle", id="planner_refresh", value=True),
+        step("navigate", route="servers"), settle, step("wait_for", id="sync_status", timeout_secs=60), synced,
     ]
     verify = [
         *connect, *lookup, step("assert_text", id="item_body", text="Edited on Material"),

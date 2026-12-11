@@ -1,7 +1,7 @@
 // Copyright © The Daybrite Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{
-    accounts, editor,
+    editor,
     model::{Document, Kind, in_scope},
     organize, res,
     scene::{Scene, color, name},
@@ -10,6 +10,26 @@ use day::prelude::*;
 use std::collections::BTreeSet;
 
 day::routes! { enum Smart { Inbox => "inbox", Today => "today", Upcoming => "upcoming", Anytime => "anytime", Someday => "someday", Logbook => "logbook", Trash => "trash", Find => "find" } }
+
+// Keep the add glyph white in both appearances. Adjust only the fill's lightness
+// so the native button's contrast calculation picks white, including after 8-bit rounding.
+pub(crate) fn add_button_fill(accent: Color) -> Color {
+    let (mut lightness, chroma, hue) = accent.to_oklch();
+    let mut fill = accent;
+    while fill.contrast(Color::WHITE) < 5.0 {
+        lightness -= 0.01;
+        fill = Color::oklch(lightness, chroma, hue);
+    }
+    fill
+}
+
+fn add_button_tint() -> Ink {
+    if let Some(tint) = day::app_tint() {
+        Ink::adaptive(add_button_fill(tint.light), add_button_fill(tint.dark))
+    } else {
+        add_button_fill(Ink::from(day::SystemColor::Accent).resolved()).into()
+    }
+}
 
 fn smart(key: &str) -> (LocalizedText, VectorName, Color) {
     match key {
@@ -179,8 +199,33 @@ fn middle(sc: Scene) -> impl Piece {
         rows
     });
     let rows = switch(
-        move || displayed.with(|rows| rows.iter().any(|r| !r.section.is_empty())),
-        move |grouped| item_rows(sc, visible, displayed, *grouped),
+        move || {
+            (
+                displayed.with(|rows| rows.iter().any(|r| !r.section.is_empty())),
+                sc.account.with(Option::is_some),
+            )
+        },
+        move |&(grouped, connected)| {
+            let list = item_rows(sc, visible, displayed, grouped);
+            if !connected {
+                return list.any();
+            }
+            // A native pull raises this signal before the callback. Keep it separate
+            // from the sync lock and end the gesture when the running transfer settles.
+            let refreshing = Signal::new(false);
+            watch(
+                move || sc.busy.get(),
+                move |busy, _| {
+                    if !busy {
+                        refreshing.set(false);
+                    }
+                },
+            );
+            pull_to_refresh(refreshing, list)
+                .on_refresh(move || crate::accounts::sync(sc))
+                .id(day::id!(planner_refresh))
+                .any()
+        },
     )
     .grow(Dimension::Both);
     column((
@@ -317,7 +362,7 @@ fn middle(sc: Scene) -> impl Piece {
                         .icon(Symbol::Add)
                         .icon_only()
                         .prominent()
-                        .tint(Color::hex(0x398CFF))
+                        .tint(add_button_tint())
                         .id(day::id!(quick_add))
                         .action(move || {
                             draft.set(String::new());
@@ -343,6 +388,9 @@ fn middle(sc: Scene) -> impl Piece {
                     .action(move || sc.new_item(Kind::Task, String::new())),
                 menu_item(res::str::new_note())
                     .action(move || sc.new_item(Kind::Note, String::new())),
+                menu_item(res::str::sync_now())
+                    .enabled(move || sc.account.with(Option::is_some) && !sc.busy.get())
+                    .action(move || crate::accounts::sync(sc)),
                 menu_item(res::str::quick_find()).action(move || {
                     sc.selected.set(None);
                     navigate("find");
@@ -675,6 +723,10 @@ pub fn shell(sc: Scene, prefs: day_piece_settings::Prefs) -> impl Piece {
     };
     let nav = nav(Selection(sc))
         .style(NavStyle::Sidebar)
+        .refreshable(
+            move || sc.busy.get() && sc.account.with(Option::is_some),
+            move || crate::accounts::sync(sc),
+        )
         .content_list(
             ContentList::new(move || middle(sc))
                 .width(370.0)
@@ -771,7 +823,7 @@ pub fn shell(sc: Scene, prefs: day_piece_settings::Prefs) -> impl Piece {
                     .page(move || organize::page(sc)),
                 item("servers".to_string(), res::str::servers())
                     .icon(res::vectors::cloud)
-                    .page(move || accounts::page(sc)),
+                    .page(|| day_piece_settings::group_page_of("webdav")),
                 prefs.nav_item(Some("settings".to_owned())),
             ),
         )

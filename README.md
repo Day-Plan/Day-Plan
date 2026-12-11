@@ -19,29 +19,15 @@ day launch -t macos-appkit
 day launch -t web-dom
 ```
 
-`cargo test` runs the merge laws, SQLite reopen and rollback cases, two-server synchronization, and request-level fault tests. The WebDAV integration tests bind ephemeral loopback ports and use synthetic data. Run the portable UI walkthrough on a device with `day launch -t ios-uikit --env DAY_PLAN_WALKTHROUGH=1 --script dayscript/demo.yaml --script dayscript/status.yaml`. The walkthrough uses an in-memory library when that variable is set. Its captures supply the storefront gallery. For software-emulated HarmonyOS, use the companion Day CLI and runtime with per-screenshot timeout support.
-
-## Local mobile comparison
-
-Run the dedicated walkthrough on an iPhone simulator and an Android emulator. It starts an in-memory library on each and enters synthetic areas, a project, tasks, checklist items, and recurring calendar events through the ordinary controls.
-
-```sh
-day launch -t ios-uikit --env DAY_PLAN_WALKTHROUGH=1 --script scripts/planning.yaml
-day launch -t android-material --env DAY_PLAN_WALKTHROUGH=1 --script scripts/planning.yaml
-python3 scripts/comparison-gallery.py /path/to/things-presskit-20251120.zip \
-    --ios build/day/screenshots/ios-uikit/default \
-    --android build/day/screenshots/android-material/default
-```
-
-Open `build/things-comparison/index.html` locally. Each row links to full-resolution originals. Things is available on Apple devices, so the same Things for iPhone reference appears alongside both Day-Plan builds. The reference images retain Cultured Code’s copyright. [Official Things press kit](https://culturedcode.com/press/)
+`cargo test` runs the merge laws, SQLite reopen and rollback cases, three-device synchronization through one folder, and request-level fault tests. The WebDAV integration tests bind ephemeral loopback ports and use synthetic data. Run the portable UI walkthrough on a device with `day launch -t ios-uikit --env DAY_PLAN_WALKTHROUGH=1 --script dayscript/demo.yaml --script dayscript/status.yaml`. The walkthrough uses an in-memory library when that variable is set. Its captures supply the storefront gallery. For software-emulated HarmonyOS, use the companion Day CLI and runtime with per-screenshot timeout support.
 
 ## Synchronization
 
-Under **Sync servers**, enter an existing writable HTTPS collection, username, and app password. Day-Plan probes the collection with a disposable file before enrolling it. Every connected collection receives the full planner under `day-plan-v1/`. Use private collections and accounts you trust with the contents. Stored notes and sync files are readable to the server operator. Native builds keep credentials in the platform keychain. Browsers retain the password for the current session and require a server that permits cross-origin WebDAV and exposes ETag. The web app stores SQLite in the browser’s origin-private file system. On static HTTPS hosts such as GitHub Pages, its service worker enables cross-origin isolation on the first visit and reloads the same URL.
+Under **WebDAV sync**, select or enter the HTTPS server, enter the folder, username and app password, then choose **Connect and sync**. Use the same folder on every device. Day-Plan verifies conditional writes before connecting and stores planner documents under `day-plan-v1/` in that folder. Use private collections and accounts you trust with the contents. Stored notes and sync files are readable to the server operator. Native builds keep credentials in the platform keychain. Browsers retain the password for the current session and require a server that permits cross-origin WebDAV and exposes ETag. The web app stores SQLite in the browser’s origin-private file system. On static HTTPS hosts such as GitHub Pages, its service worker enables cross-origin isolation on the first visit and reloads the same URL.
 
 The local SQLite database stores each document and its causal history together. Task status, title, notes, start, deadline, reminder, project, heading, per-list order, and each tag have separate causal registers. Quick entry commits its checklist and task together. Completing a repeating task derives the next task and checklist IDs deterministically so concurrent offline completions can merge. Concurrent title and note edits are available in the editor until a version is chosen. Completion and trash take precedence over concurrent reopen and restore. A later edit made after observing both versions supersedes them. A missing server file is repaired from local state.
 
-Each pass reads the server's complete collection listings, skips unchanged strong validators, merges each changed document and conditionally writes it. A verified readback is merged with current SQLite state inside one transaction. A receipt is saved only if the local result equals the verified server document. Sync runs while the app is open, after edits, and on demand. A device connected to multiple servers relays changes between them. Disconnecting removes that server from this device. The copies on the device and server remain available.
+Each pass reads the server's complete collection listings, skips unchanged strong validators, merges each changed document and conditionally writes it. A verified readback is merged with current SQLite state inside one transaction. A receipt is saved only if the local result equals the verified server document. Sync runs while the app is open and after edits. Pull down at the top of a planner list on touch and overscroll-capable hosts. **Sync now** in the list menu or WebDAV settings works on every platform. Choose **Change sync folder** to merge the local planner with a different folder. The previous connection stays active until the replacement is verified. Disconnecting keeps the local planner and the remote files. Upgrading preserves a single existing connection. If several folders were configured, choose one to resume sync.
 
 For the device round-trip test, set `DAY_PLAN_TEST_DAV_URL`, `DAY_PLAN_TEST_DAV_USER`, and `DAY_PLAN_TEST_DAV_PASSWORD` for a dedicated writable HTTPS test collection. Run `python3 scripts/test-device-sync.py --ios <simulator-uuid> --android <emulator-serial>`. It creates one uniquely named synthetic task, edits and completes it on Android, and reads it on a fresh iOS replica. The fixture remains in the test collection’s Logbook.
 

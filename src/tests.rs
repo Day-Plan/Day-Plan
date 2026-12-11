@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! All titles, bodies, actor IDs and accounts in this module are synthetic fixtures.
 use crate::{
-    database::Database,
+    database::{Account, Database},
     model::{Document, Kind, Library, in_scope},
     sync::{Failure, exchange},
 };
@@ -207,14 +207,13 @@ fn dav() -> (day_webdav::testing::Server, WebDavStore) {
     (s, WebDavStore::new(client))
 }
 #[test]
-fn actual_webdav_two_servers_offline_bridge_and_missing_remote_repair() {
+fn three_replicas_share_one_folder_and_repair_missing_remote_files() {
     let (_s1, one) = dav();
-    let (_s2, two) = dav();
     block_on(async {
         one.client().check_document_collection().await.unwrap();
         let a = database();
         let b = database();
-        let bridge = database();
+        let third = database();
         let task = a
             .create(Kind::Task, &[field("title", "Bring pencils")])
             .unwrap();
@@ -225,9 +224,8 @@ fn actual_webdav_two_servers_offline_bridge_and_missing_remote_repair() {
             )
             .unwrap();
         exchange(&a, &one, |_| {}).await.unwrap();
-        exchange(&bridge, &one, |_| {}).await.unwrap();
-        exchange(&bridge, &two, |_| {}).await.unwrap();
-        exchange(&b, &two, |_| {}).await.unwrap();
+        exchange(&third, &one, |_| {}).await.unwrap();
+        exchange(&b, &one, |_| {}).await.unwrap();
         a.edit(&task.id, &[field("done", "1"), field("tag:coast", "1")])
             .unwrap();
         b.edit(
@@ -236,20 +234,12 @@ fn actual_webdav_two_servers_offline_bridge_and_missing_remote_repair() {
         )
         .unwrap();
         b.edit(&step.id, &[field("done", "1")]).unwrap();
-        for (db, server) in [
-            (&a, &one),
-            (&b, &two),
-            (&bridge, &one),
-            (&bridge, &two),
-            (&bridge, &one),
-            (&a, &one),
-            (&b, &two),
-        ] {
-            exchange(db, server, |_| {}).await.unwrap();
+        for db in [&a, &b, &third, &a] {
+            exchange(db, &one, |_| {}).await.unwrap();
         }
         let expected = a.load().unwrap();
         assert_eq!(expected, b.load().unwrap());
-        assert_eq!(expected, bridge.load().unwrap());
+        assert_eq!(expected, third.load().unwrap());
         assert!(expected[&task.id].flag("done"));
         assert!(expected[&task.id].flag("trash"));
         assert_eq!(expected[&task.id].tags(), ["coast"]);
@@ -305,36 +295,79 @@ fn damaged_document_blocks_overwrite_and_keeps_local_state() {
     });
 }
 #[test]
-fn disconnect_and_account_change_invalidate_only_their_own_receipts() {
+fn changing_or_disconnecting_the_only_account_keeps_documents_and_resets_receipts() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("account-fixture.sqlite");
-    let first = "https://first.invalid/planner/";
-    let second = "https://second.invalid/planner/";
-    let document = {
+    let first = Account {
+        url: "https://first.invalid/planner/".into(),
+        username: "owner".into(),
+        folder: Some("planner".into()),
+    };
+    let second = Account {
+        url: "https://second.invalid/team/".into(),
+        username: "member".into(),
+        folder: Some("team".into()),
+    };
+    let d = {
         let db = Database::open(Sqlite::at(&path)).unwrap();
-        db.server(first, Some("owner")).unwrap();
-        db.server(second, Some("team")).unwrap();
+        db.set_account(Some(&first)).unwrap();
         let d = db
             .create(Kind::Note, &[field("title", "Offline note")])
             .unwrap();
-        db.import(&d, first, "old-account-revision").unwrap();
-        db.import(&d, second, "team-revision").unwrap();
-        db.server(first, Some("new-owner")).unwrap();
-        assert_eq!(db.index(first).unwrap()[&d.id], None);
-        assert_eq!(
-            db.index(second).unwrap()[&d.id].as_deref(),
-            Some("team-revision")
-        );
-        db.server(second, None).unwrap();
+        db.import(&d, &first.url, "old-revision").unwrap();
+        db.set_account(Some(&second)).unwrap();
+        assert_eq!(db.index(&first.url).unwrap()[&d.id], None);
         d
     };
-    let reopened = Database::open(Sqlite::at(&path)).unwrap();
-    assert_eq!(
-        reopened.servers().unwrap(),
-        [(first.to_owned(), "new-owner".to_owned())]
-    );
-    assert_eq!(reopened.index(second).unwrap()[&document.id], None);
-    assert_eq!(reopened.get(&document.id).unwrap(), Some(document));
+    let db = Database::open(Sqlite::at(&path)).unwrap();
+    assert_eq!(db.account().unwrap(), Some(second.clone()));
+    db.import(&d, &second.url, "team-revision").unwrap();
+    db.set_account(None).unwrap();
+    assert_eq!(db.account().unwrap(), None);
+    assert_eq!(db.index(&second.url).unwrap()[&d.id], None);
+    assert_eq!(db.get(&d.id).unwrap(), Some(d));
+}
+#[test]
+fn legacy_sync_continues_only_when_the_saved_folder_is_unambiguous() {
+    use day_persistence::{ModelContainer, Schema};
+    for count in 0..=2 {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("legacy-fixture.sqlite");
+        let old = ModelContainer::open(Sqlite::at(&path), Schema::default()).unwrap();
+        old.try_with_connection(|c| {
+            c.execute_batch("CREATE TABLE planner_server(url TEXT PRIMARY KEY, username TEXT NOT NULL);")?;
+            for index in 0..count {
+                c.execute_batch(&format!("INSERT INTO planner_server VALUES('https://host{index}.invalid/plans/', 'user');"))?;
+            }
+            Ok(())
+        }).unwrap();
+        drop(old);
+        let db = Database::open(Sqlite::at(&path)).unwrap();
+        let expected = (count == 1).then(|| Account {
+            url: "https://host0.invalid/plans/".into(),
+            username: "user".into(),
+            folder: None,
+        });
+        assert_eq!(db.account().unwrap(), expected);
+        drop(db);
+        assert_eq!(
+            Database::open(Sqlite::at(&path))
+                .unwrap()
+                .account()
+                .unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn add_button_keeps_a_white_glyph_on_dark_and_bright_accents() {
+    use day::prelude::Color;
+    for rgb in [0x398cff, 0x286b68, 0x72cec4, 0xffffff, 0] {
+        let fill = crate::navigation::add_button_fill(Color::hex(rgb));
+        assert_eq!(fill.on_fill(), Color::WHITE);
+        assert!(fill.contrast(Color::WHITE) >= 5.0);
+    }
 }
 #[test]
 fn edit_during_transfer_never_earns_a_stale_receipt() {

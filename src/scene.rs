@@ -1,12 +1,12 @@
 // Copyright © The Daybrite Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{
-    database::Database,
+    database::{Account, Database},
     model::{Document, Kind, Library, in_scope},
     res,
 };
 use day::prelude::*;
-use std::{collections::BTreeMap, rc::Rc};
+use std::rc::Rc;
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Draft {
@@ -27,9 +27,9 @@ pub struct Scene {
     pub tag_filter: Signal<String>,
     pub message: Signal<String>,
     pub today: Signal<String>,
-    pub servers: Signal<Vec<(String, String)>>,
+    pub account: Signal<Option<Account>>,
     pub busy: Signal<bool>,
-    pub passwords: Signal<BTreeMap<(String, String), String>>,
+    pub password: Signal<Option<String>>,
     pub dirty: Signal<bool>,
     pub sync_message: Signal<String>,
     pub due_reminder: Signal<Option<(String, String)>>,
@@ -75,7 +75,7 @@ pub fn color(code: &str) -> Color {
 impl Scene {
     pub fn open(db: Database) -> Result<Self, day_persistence::DbError> {
         let library = db.load()?;
-        let servers = db.servers()?;
+        let account = db.account()?;
         Ok(Self {
             owner: day::reactive::Scope::current(),
             db: Signal::new(Rc::new(db)),
@@ -87,9 +87,9 @@ impl Scene {
             tag_filter: Signal::new(String::new()),
             message: Signal::new(String::new()),
             today: Signal::new(today()),
-            servers: Signal::new(servers),
+            account: Signal::new(account),
             busy: Signal::new(false),
-            passwords: Signal::new(BTreeMap::new()),
+            password: Signal::new(None),
             dirty: Signal::new(false),
             sync_message: Signal::new(String::new()),
             due_reminder: Signal::new(None),

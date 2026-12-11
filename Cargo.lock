@@ -658,6 +658,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "day-piece-webdav-settings"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7aee4a72a386aedae4767fbbda1ae9681ebe30552b192de5f0218fc3c0f8b454"
+dependencies = [
+ "day-app",
+ "day-piece-settings",
+ "day-webdav",
+]
+
+[[package]]
 name = "day-pieces"
 version = "0.7.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -691,6 +702,7 @@ dependencies = [
  "day-persistence",
  "day-piece-appfair",
  "day-piece-settings",
+ "day-piece-webdav-settings",
  "day-sync",
  "day-sync-webdav",
  "day-webdav",

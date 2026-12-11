@@ -58,10 +58,9 @@ flow:
   - wait_idle: {}
   - screenshot: lists
   - navigate: { route: servers }
-  - wait_for: { id: server_url }
-  - input: { id: server_url, text: "https://example.test/planner/" }
-  - tap: { id: server_connection }
-  - assert_missing: { id: server_url }
-  - assert_visible: { id: sync_now }
-  - tap: { id: server_connection }
-  - assert_text: { id: server_url, text: "https://example.test/planner/" }
+  - wait_for: { id: dav_folder }
+  - assert_text: { id: dav_folder, text: "Day-Plan" }
+  - input: { id: dav_folder, text: "Planner fixture" }
+  - assert_text: { id: dav_folder, text: "Planner fixture" }
+  - assert_visible: { id: dav_password }
+  - assert_visible: { id: dav_connect }

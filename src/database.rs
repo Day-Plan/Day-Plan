@@ -1,7 +1,7 @@
 // Copyright © The Daybrite Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! The same SQLite schema and atomic read/merge/write transaction run on every toolkit.
-//! The wire representation retains causal context across launches and disconnected servers.
+//! The wire representation retains causal context across launches and offline edits.
 use crate::model::{Document, Invalid, Kind, Library, valid_id};
 use day::datetime::DayDate;
 use day_persistence::{DbError, ModelContainer, Schema, Sqlite, SqliteConnection, Value};
@@ -9,6 +9,13 @@ use day_persistence::{DbError, ModelContainer, Schema, Sqlite, SqliteConnection,
 pub struct Database {
     db: ModelContainer,
     actor: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Account {
+    pub url: String,
+    pub username: String,
+    pub folder: Option<String>,
 }
 
 fn bad(_: Invalid) -> DbError {
@@ -205,9 +212,20 @@ impl Database {
                          id TEXT NOT NULL, server TEXT NOT NULL, validator TEXT NOT NULL, PRIMARY KEY(id,server));
                      CREATE TABLE IF NOT EXISTS planner_alarm(
                          slot INTEGER PRIMARY KEY, document TEXT NOT NULL UNIQUE, dismissed TEXT NOT NULL DEFAULT '');
-                     CREATE TABLE IF NOT EXISTS planner_server(
-                         url TEXT PRIMARY KEY NOT NULL, username TEXT NOT NULL);"
+                     CREATE TABLE IF NOT EXISTS planner_account(
+                         slot INTEGER PRIMARY KEY CHECK(slot=1), url TEXT NOT NULL,
+                         username TEXT NOT NULL, folder TEXT);"
                 )?;
+                if scalar(c, "SELECT name FROM sqlite_master WHERE type='table' AND name='planner_server'", &[])?.is_some() {
+                    // A single existing destination is unambiguous. Let a user with several
+                    // choose a folder before sending any further planner changes.
+                    c.execute_batch(
+                        "INSERT INTO planner_account(slot,url,username)
+                         SELECT 1,url,username FROM planner_server WHERE (SELECT COUNT(*) FROM planner_server)=1;
+                         DELETE FROM planner_receipt WHERE server NOT IN (SELECT url FROM planner_account);
+                         DROP TABLE planner_server;"
+                    )?;
+                }
                 scalar(c, "SELECT actor FROM planner_device WHERE slot=1", &[])?
                     .filter(|actor| valid_id(actor))
                     .ok_or_else(|| DbError::driver("planner.identity"))
@@ -441,17 +459,27 @@ impl Database {
             })
         })
     }
-    pub fn servers(&self) -> Result<Vec<(String, String)>, DbError> {
+    pub fn account(&self) -> Result<Option<Account>, DbError> {
         self.db.try_with_connection(|c| {
-            let mut rows = vec![];
+            let mut row = None;
             c.query(
-                "SELECT url,username FROM planner_server ORDER BY url",
+                "SELECT url,username,folder FROM planner_account WHERE slot=1",
                 &[],
-                &mut |r| rows.push((r.get(0), r.get(1))),
+                &mut |r| {
+                    row = Some((r.get(0), r.get(1), r.get(2)));
+                },
             )?;
-            rows.into_iter()
-                .map(|(a, b)| Ok((a.as_text()?.into(), b.as_text()?.into())))
-                .collect()
+            row.map(|(url, user, folder)| {
+                Ok(Account {
+                    url: url.as_text()?.into(),
+                    username: user.as_text()?.into(),
+                    folder: match folder {
+                        Value::Null => None,
+                        f => Some(f.as_text()?.into()),
+                    },
+                })
+            })
+            .transpose()
         })
     }
     pub fn alarm(&self, document: &str) -> Result<(u32, String), DbError> {
@@ -508,18 +536,20 @@ impl Database {
                 .collect()
         })
     }
-    pub fn server(&self, url: &str, username: Option<&str>) -> Result<(), DbError> {
+    pub fn set_account(&self, account: Option<&Account>) -> Result<(), DbError> {
         self.db.try_with_connection(|c| {
             transaction(c, |c| {
-                c.execute("DELETE FROM planner_receipt WHERE server=?", &[value(url)])?;
-                if let Some(user) = username {
+                c.execute("DELETE FROM planner_receipt", &[])?;
+                c.execute("DELETE FROM planner_account", &[])?;
+                if let Some(account) = account {
                     c.execute(
-                        "INSERT INTO planner_server VALUES(?,?)
-                         ON CONFLICT(url) DO UPDATE SET username=excluded.username",
-                        &[value(url), value(user)],
+                        "INSERT INTO planner_account(slot,url,username,folder) VALUES(1,?,?,?)",
+                        &[
+                            value(&account.url),
+                            value(&account.username),
+                            account.folder.as_deref().map_or(Value::Null, value),
+                        ],
                     )?;
-                } else {
-                    c.execute("DELETE FROM planner_server WHERE url=?", &[value(url)])?;
                 }
                 Ok(())
             })
