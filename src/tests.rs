@@ -170,7 +170,7 @@ fn smart_views_use_civil_dates_and_completed_items_leave_focus() {
     assert!(in_scope(&d, "today", &Library::new(), "2026-04-30"));
     d.set(A, "done", "1".into()).unwrap();
     assert!(!in_scope(&d, "today", &Library::new(), "2026-05-02"));
-    assert!(in_scope(&d, "completed", &Library::new(), "2026-05-02"));
+    assert!(in_scope(&d, "logbook", &Library::new(), "2026-05-02"));
 }
 #[test]
 fn sqlite_reopens_and_partial_edits_roll_back() {
@@ -441,4 +441,248 @@ fn ambiguous_acknowledgement_and_contended_writes_converge_without_replaying_edi
         assert_eq!(merged.get("body"), "Another device");
         assert_eq!(state.lock().unwrap().2, 2);
     }
+}
+
+#[test]
+fn scheduling_views_distinguish_activation_deadlines_and_evening_rollover() {
+    let mut d = task();
+    let library = Library::new();
+    let today = "2026-05-01";
+    assert!(in_scope(&d, "inbox", &library, today));
+    assert!(!in_scope(&d, "anytime", &library, today));
+    d.set(A, "day", "anytime".into()).unwrap();
+    d.set(A, "due", "2026-05-05".into()).unwrap();
+    assert!(in_scope(&d, "anytime", &library, today));
+    assert!(in_scope(&d, "upcoming", &library, today));
+    d.set(A, "day", "2026-05-03".into()).unwrap();
+    assert_eq!(d.upcoming(today), Some("2026-05-03"));
+    assert!(!in_scope(&d, "anytime", &library, today));
+    assert!(in_scope(&d, "today", &library, "2026-05-04"));
+    d.set(A, "day", "someday".into()).unwrap();
+    assert!(in_scope(&d, "someday", &library, today));
+    assert!(!in_scope(&d, "anytime", &library, today));
+    d.set(A, "day", "evening:2026-05-01".into()).unwrap();
+    assert!(d.evening(today));
+    assert!(in_scope(&d, "today", &library, "2026-05-02"));
+    assert!(!d.evening("2026-05-02"));
+}
+
+#[test]
+fn offline_recurring_completion_converges_with_one_next_task_and_checklist() {
+    use day::datetime::DayDate;
+    for reverse in [false, true] {
+        block_on(async {
+            let (_server, store) = dav();
+            let a = database();
+            let b = database();
+            let item = a
+                .create(
+                    Kind::Task,
+                    &[
+                        field("title", "Monthly review"),
+                        field("day", "2028-01-31"),
+                        field("due", "2028-02-01"),
+                        field("repeat", "monthly"),
+                    ],
+                )
+                .unwrap();
+            a.create(
+                Kind::Step,
+                &[
+                    field("title", "Read report"),
+                    field("done", "1"),
+                    field("parent", &item.id),
+                ],
+            )
+            .unwrap();
+            exchange(&a, &store, |_| {}).await.unwrap();
+            exchange(&b, &store, |_| {}).await.unwrap();
+            let date = DayDate::new(2028, 1, 31).unwrap();
+            for db in [&a, &b] {
+                db.complete(&item.id, true, date).unwrap();
+            }
+            let order = if reverse { [&b, &a, &b] } else { [&a, &b, &a] };
+            for db in order {
+                exchange(db, &store, |_| {}).await.unwrap();
+            }
+            let docs = a.load().unwrap();
+            assert_eq!(docs, b.load().unwrap());
+            assert_eq!(docs.len(), 4);
+            let next = &docs[&crate::model::next_id(&item.id, "next")];
+            assert_eq!(next.get("day"), "2028-02-29");
+            assert_eq!(next.get("due"), "2028-03-01");
+            assert_eq!(docs[&item.id].get("logged"), "2028-01-31");
+            assert!(!next.flag("done"));
+            assert!(
+                docs.values()
+                    .any(|d| d.kind == Kind::Step && d.get("parent") == next.id && !d.flag("done"))
+            );
+            a.complete(&item.id, false, date).unwrap();
+            a.complete(&item.id, true, date).unwrap();
+            assert_eq!(a.load().unwrap().len(), 4);
+        });
+    }
+}
+
+#[test]
+fn fixed_schedule_catches_up_and_preserves_month_end_with_open_copies() {
+    use day::datetime::DayDate;
+    let date = |s| DayDate::parse_iso(s).unwrap();
+    let db = Database::open(Sqlite::memory()).unwrap();
+    let (plan, checklist) = db
+        .capture(
+            Kind::Task,
+            &[
+                field("title", "Inspect the monthly readings"),
+                field("anchor", "2028-01-31"),
+                field("day", "2028-01-31"),
+                field("due", "2028-02-01"),
+                field("repeat", "monthly"),
+            ],
+            "Check gauge\nRecord value",
+        )
+        .unwrap();
+    assert_eq!(checklist.len(), 2);
+    db.regular(&plan.id, date("2028-03-31")).unwrap();
+    assert!(db.regular(&plan.id, date("2028-03-31")).unwrap().is_empty());
+    let lib = db.load().unwrap();
+    assert_eq!(lib[&plan.id].start(), Some("2028-04-30"));
+    for (when, deadline) in [
+        ("2028-01-31", "2028-02-01"),
+        ("2028-02-29", "2028-03-01"),
+        ("2028-03-31", "2028-04-01"),
+    ] {
+        let id = crate::model::next_id(&plan.id, when);
+        assert_eq!(lib[&id].get("due"), deadline);
+        assert!(!lib[&id].fixed() && !lib[&id].flag("done"));
+        assert_eq!(lib.values().filter(|s| s.get("parent") == id).count(), 2);
+    }
+    db.complete(&plan.id, true, date("2028-04-01")).unwrap();
+    assert_eq!(
+        db.get(&plan.id).unwrap().unwrap().start(),
+        Some("2028-05-31")
+    );
+    assert!(
+        db.get(&crate::model::next_id(&plan.id, "2028-04-30"))
+            .unwrap()
+            .unwrap()
+            .flag("done")
+    );
+}
+
+#[test]
+fn quick_entry_rolls_back_the_task_and_every_step_on_invalid_input() {
+    let db = Database::open(Sqlite::memory()).unwrap();
+    let invalid = format!("Valid step\n{}", "x".repeat(4100));
+    assert!(
+        db.capture(Kind::Task, &[field("title", "Synthetic capture")], &invalid)
+            .is_err()
+    );
+    assert!(db.load().unwrap().is_empty());
+}
+
+#[test]
+fn project_status_and_inherited_tags_follow_the_active_hierarchy() {
+    let db = Database::open(Sqlite::memory()).unwrap();
+    let area = db
+        .create(
+            Kind::Group,
+            &[field("title", "Survey"), field("tag:fieldwork", "1")],
+        )
+        .unwrap();
+    let project = db
+        .create(
+            Kind::List,
+            &[
+                field("title", "Coast"),
+                field("parent", &area.id),
+                field("day", "2028-04-12"),
+            ],
+        )
+        .unwrap();
+    let task = db
+        .create(
+            Kind::Task,
+            &[
+                field("title", "Pack"),
+                field("parent", &project.id),
+                field("day", "2028-04-12"),
+            ],
+        )
+        .unwrap();
+    let day = day::datetime::DayDate::parse_iso("2028-04-12").unwrap();
+    let lib = db.load().unwrap();
+    for d in [&task, &project] {
+        assert!(in_scope(d, "tag:fieldwork", &lib, "2028-04-12"));
+        assert!(in_scope(d, "today", &lib, "2028-04-12"));
+    }
+    db.finish(&project.id, "cancelled", day).unwrap();
+    let lib = db.load().unwrap();
+    assert!(in_scope(&lib[&project.id], "logbook", &lib, "2028-04-12"));
+    assert!(!in_scope(&task, "today", &lib, "2028-04-12"));
+    db.complete(&project.id, false, day).unwrap();
+    assert!(in_scope(&task, "today", &db.load().unwrap(), "2028-04-12"));
+}
+
+#[test]
+fn recurring_project_recreates_headings_and_nested_checklists_with_relative_dates() {
+    let db = Database::open(Sqlite::memory()).unwrap();
+    let project = db
+        .create(
+            Kind::List,
+            &[
+                field("title", "Campaign"),
+                field("repeat", "weekly"),
+                field("day", "2028-05-04"),
+            ],
+        )
+        .unwrap();
+    let heading = db
+        .create(
+            Kind::Heading,
+            &[field("title", "Prep"), field("parent", &project.id)],
+        )
+        .unwrap();
+    let (task, _) = db
+        .capture(
+            Kind::Task,
+            &[
+                field("title", "Measure"),
+                field("day", "evening:2028-05-05"),
+                field("parent", &project.id),
+                field("heading", &heading.id),
+            ],
+            "Check instruments",
+        )
+        .unwrap();
+    db.complete(
+        &project.id,
+        true,
+        day::datetime::DayDate::parse_iso("2028-05-04").unwrap(),
+    )
+    .unwrap();
+    let library = db.load().unwrap();
+    let next = crate::model::next_id(&project.id, "next");
+    let copy = &library[&crate::model::next_id(&next, &task.id)];
+    assert_eq!(copy.get("parent"), next);
+    assert_eq!(
+        copy.get("heading"),
+        crate::model::next_id(&next, &heading.id)
+    );
+    assert_eq!(copy.get("day"), "evening:2028-05-12");
+    assert!(library.values().any(|s| s.kind == Kind::Step
+        && s.get("parent") == copy.id
+        && s.get("title") == "Check instruments"));
+}
+
+#[test]
+fn capture_links_decode_checklists_and_keep_normal_planner_routes() {
+    let draft = crate::from_link(
+        "dayplan://add?title=Read+notes&notes=Caf%C3%A9&checklist-items=First%0ASecond",
+    )
+    .unwrap();
+    assert_eq!(draft.title, "Read notes");
+    assert_eq!(draft.notes, "Café");
+    assert_eq!(draft.checklist, "First\nSecond");
+    assert!(crate::from_link("dayplan://today").is_none());
 }

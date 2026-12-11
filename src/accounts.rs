@@ -87,7 +87,7 @@ pub fn sync(sc: Scene) {
         day::task(async move {
             let servers = sc.servers.get_untracked();
             let db = sc.db.get_untracked();
-            let mut error = None;
+            let mut errors = std::collections::BTreeMap::new();
             let mut stores = vec![];
             for (url, user) in &servers {
                 match password(sc, url, user)
@@ -95,23 +95,28 @@ pub fn sync(sc: Scene) {
                     .and_then(|p| store(url, user, p))
                 {
                     Ok(store) => stores.push((url.clone(), store)),
-                    Err(e) => error = Some((url.clone(), e)),
+                    Err(e) => {
+                        errors.insert(url.clone(), e);
+                    }
                 }
             }
             // Second sweep relays changes from later servers back to earlier servers.
             for _ in 0..if stores.len() > 1 { 2 } else { 1 } {
                 for (url, store) in &stores {
                     if let Err(e) = exchange(&db, store, |d| sc.accept(d)).await {
-                        error = Some((url.clone(), e));
+                        errors.insert(url.clone(), e);
+                    } else {
+                        errors.remove(url);
                     }
                 }
             }
-            sc.sync_message.set(match error {
+            sc.sync_message.set(match errors.into_iter().next() {
                 Some((url, e)) => res::str::server_problem(res::str::ServerProblem {
                     server: url,
                     reason: report(e),
                 })
                 .format(),
+                None if sc.dirty.get_untracked() => res::str::sync_pending().format(),
                 None => res::str::synced().format(),
             });
             sc.busy.set(false);
@@ -149,12 +154,14 @@ fn connect(sc: Scene, url: String, user: String, pwd: Signal<String>) {
                     },
                 )?;
                 #[cfg(not(target_arch = "wasm32"))]
-                day_part_keychain::set(
-                    &key(&url, &user),
-                    &day_part_keychain::Secret::from(p.as_str()),
-                    day_part_keychain::Protection::WhenUnlocked,
-                )
-                .map_err(|_| Failure::Credentials)?;
+                if !crate::walkthrough() {
+                    day_part_keychain::set(
+                        &key(&url, &user),
+                        &day_part_keychain::Secret::from(p.as_str()),
+                        day_part_keychain::Protection::WhenUnlocked,
+                    )
+                    .map_err(|_| Failure::Credentials)?;
+                }
                 sc.db
                     .get_untracked()
                     .server(&url, Some(&user))
@@ -193,7 +200,9 @@ fn disconnect(sc: Scene, url: String, user: String) {
             sc.servers.set(servers);
             #[cfg(not(target_arch = "wasm32"))]
             {
-                let _ = day_part_keychain::remove(&key(&url, &user));
+                if !crate::walkthrough() {
+                    let _ = day_part_keychain::remove(&key(&url, &user));
+                }
             }
             sc.passwords.update(|p| {
                 p.remove(&(url, user));
@@ -279,7 +288,18 @@ pub fn page(sc: Scene) -> impl Piece {
                     .id(day::id!(sync_now))
                     .enabled(move || !sc.busy.get() && !sc.servers.with(Vec::is_empty))
                     .action(move || sync(sc)),
-                label(move || sc.sync_message.get()).secondary(),
+                switch(
+                    move || sc.busy.get(),
+                    move |busy| {
+                        label(move || sc.sync_message.get())
+                            .secondary()
+                            .id(if *busy {
+                                day::id!(sync_progress)
+                            } else {
+                                day::id!(sync_status)
+                            })
+                    },
+                ),
             ))
             .title(res::str::servers()),
         ))

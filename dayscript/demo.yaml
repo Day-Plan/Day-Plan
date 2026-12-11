@@ -1,33 +1,45 @@
+# Copyright © The Daybrite Project
+# SPDX-License-Identifier: CC-BY-SA-4.0
 # Synthetic planner data in an isolated walkthrough library.
 flow:
   - wait_for: { id: nav }
   - navigate: { route: inbox }
-  - wait_for: { id: quick_capture }
+  - tap: { id: quick_add }
   - input: { id: quick_capture, text: "Check the morning tide tables" }
   - tap: { id: capture }
-  - wait_for: { id: item_today }
-  - toggle: { id: item_today, value: true }
+  - pause: { secs: 0.6 }
+  - select: { id: item_list, index: 0 }
+  - wait_for: { id: item_when }
+  - select: { id: item_when, index: 2 }
   - select: { id: item_color, index: 1 }
   - navigate: { route: today }
+  - tap: { id: quick_add }
   - input: { id: quick_capture, text: "Choose a trail for Saturday" }
   - tap: { id: capture }
+  - pause: { secs: 0.6 }
+  - select: { id: item_list, index: 1 }
   - wait_for: { id: item_title }
   - select: { id: item_color, index: 2 }
   - navigate: { route: inbox }
-  - toolbar: { item: new_note }
+  - tap: { id: quick_add }
+  - tap: { id: new_note }
+  - pause: { secs: 0.6 }
+  - select: { id: item_list, index: 0 }
   - wait_for: { id: item_title }
   - input: { id: item_title, text: "Ideas for the coast walk" }
   - input: { id: item_body, text: "Stop at the lighthouse, then sketch the view from the cove." }
-  - toggle: { id: item_today, value: true }
+  - select: { id: item_when, index: 2 }
   - select: { id: item_color, index: 3 }
-  - navigate: { route: starred }
+  - navigate: { route: anytime }
+  - tap: { id: quick_add }
   - input: { id: quick_capture, text: "Pack the field notebook" }
   - tap: { id: capture }
+  - pause: { secs: 0.6 }
+  - select: { id: item_list, index: 3 }
   - wait_for: { id: item_title }
   - assert_text: { id: item_title, text: "Pack the field notebook" }
   - input: { id: item_body, text: "Bring the pocket notebook and colored pencils for the coastal walk." }
-  - toggle: { id: item_star, value: true }
-  - toggle: { id: item_today, value: true }
+  - select: { id: item_when, index: 2 }
   - input: { id: step_input, text: "Sharpen the pencils" }
   - tap: { id: add_step }
   - input: { id: tag_input, text: "weekend" }

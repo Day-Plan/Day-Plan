@@ -45,19 +45,21 @@ async function main() {
       if (!firstVisit) await context.setOffline(true);
       const page = context.pages()[0] || await context.newPage();
       await page.goto(url);
-      await page.locator('#quick_capture').waitFor({timeout: 60000});
+      await page.locator('#quick_add').waitFor({timeout: 60000});
       assert.equal(new URL(page.url()).search, '?locale=en');
       assert.equal(await page.evaluate(() => crossOriginIsolated), true);
       if (firstVisit) {
+        await page.locator('#quick_add').click();
         await page.locator('#quick_capture').fill(task);
         await page.locator('#quick_capture').press('Enter');
+        await page.getByRole('option').filter({hasText: task}).click();
         await page.locator('#item_body').fill(note);
         await page.locator('#item_body').blur();
         // OPFS gives one tab exclusive access. Retry must boot a new SQLite worker.
         const other = await context.newPage();
         await other.goto(url);
         const retry = other.locator('#retry_storage');
-        const capture = other.locator('#quick_capture');
+        const capture = other.locator('#quick_add');
         await retry.or(capture).waitFor({timeout: 45000});
         await page.close();
         if (await retry.isVisible()) await retry.click();

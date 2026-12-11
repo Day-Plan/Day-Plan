@@ -2,7 +2,11 @@
 
 Day-Plan is an offline notes and task app built with Day. Its sidebar, item list, and editor share a window on desktop and become a navigation stack on phones. The same Rust application serves macOS, iPhone and iPad, Android, GTK and Qt on Linux, Windows, HarmonyOS, and the browser.
 
-Capture a task in Inbox or start a note from the toolbar. Give items a color, due date, list, tags, and checklist steps. My Day includes manually selected items, items due today, and overdue work. Finishing a task moves it to Completed. Trash retains the contents of an item for restoration. Removing a list returns its items to Inbox, and restoring it reconnects them. Groups organize lists.
+Capture a task, notes, and a multiline checklist together. Organize work into areas, projects, and project headings. Use Today and This Evening for the day’s work, Upcoming for future starts and deadlines, Anytime for available work, Someday for deferred items, and Logbook for completed or canceled work. A start date and a deadline can coexist. Tasks and projects can repeat daily, weekly, monthly, or yearly, on a fixed schedule or after completion. Fixed schedules create each due occurrence even if an earlier one remains open.
+
+Quick Find searches titles, notes, checklist text, tags, and project names. A tag on an area or project applies to its tasks when filtering. The editor supports Markdown note preview and local-time reminders. Import an iCalendar file or paste its contents under Calendars to include its agenda in Today and Upcoming. Import a replacement file when the source calendar changes. Calendar data and reminder settings synchronize with the planner. System notification delivery depends on the host and its permissions. Due reminders are also shown inside the open app.
+
+Use the Inbox, Today, and Quick Find launcher shortcuts on supported hosts. A capture link such as `dayplan://add?title=Read&notes=Chapter%202&checklist-items=Summarize` opens a draft for review. Android also accepts text and web links from the system share menu.
 
 ## Build
 
@@ -17,13 +21,29 @@ day launch -t web-dom
 
 `cargo test` runs the merge laws, SQLite reopen and rollback cases, two-server synchronization, and request-level fault tests. The WebDAV integration tests bind ephemeral loopback ports and use synthetic data. Run the portable UI walkthrough on a device with `day launch -t ios-uikit --env DAY_PLAN_WALKTHROUGH=1 --script dayscript/demo.yaml --script dayscript/status.yaml`. The walkthrough uses an in-memory library when that variable is set. Its captures supply the storefront gallery. For software-emulated HarmonyOS, use the companion Day CLI and runtime with per-screenshot timeout support.
 
+## Local mobile comparison
+
+Run the dedicated walkthrough on an iPhone simulator and an Android emulator. It starts an in-memory library on each and enters synthetic areas, a project, tasks, checklist items, and recurring calendar events through the ordinary controls.
+
+```sh
+day launch -t ios-uikit --env DAY_PLAN_WALKTHROUGH=1 --script scripts/planning.yaml
+day launch -t android-material --env DAY_PLAN_WALKTHROUGH=1 --script scripts/planning.yaml
+python3 scripts/comparison-gallery.py /path/to/things-presskit-20251120.zip \
+    --ios build/day/screenshots/ios-uikit/default \
+    --android build/day/screenshots/android-material/default
+```
+
+Open `build/things-comparison/index.html` locally. Each row links to full-resolution originals. Things is available on Apple devices, so the same Things for iPhone reference appears alongside both Day-Plan builds. The reference images retain Cultured Code’s copyright. [Official Things press kit](https://culturedcode.com/press/)
+
 ## Synchronization
 
 Under **Sync servers**, enter an existing writable HTTPS collection, username, and app password. Day-Plan probes the collection with a disposable file before enrolling it. Every connected collection receives the full planner under `day-plan-v1/`. Use private collections and accounts you trust with the contents. Stored notes and sync files are readable to the server operator. Native builds keep credentials in the platform keychain. Browsers retain the password for the current session and require a server that permits cross-origin WebDAV and exposes ETag. The web app stores SQLite in the browser’s origin-private file system. On static HTTPS hosts such as GitHub Pages, its service worker enables cross-origin isolation on the first visit and reloads the same URL.
 
-The local SQLite database stores each document and its causal history together. Task status, title, notes, dates, list membership, color, and each tag have separate multi-value registers. Concurrent title and note edits are available in the editor until a version is chosen. Completion and trash take precedence over concurrent reopen and restore. A later edit made after observing both versions supersedes them. A missing server file is repaired from local state.
+The local SQLite database stores each document and its causal history together. Task status, title, notes, start, deadline, reminder, project, heading, per-list order, and each tag have separate causal registers. Quick entry commits its checklist and task together. Completing a repeating task derives the next task and checklist IDs deterministically so concurrent offline completions can merge. Concurrent title and note edits are available in the editor until a version is chosen. Completion and trash take precedence over concurrent reopen and restore. A later edit made after observing both versions supersedes them. A missing server file is repaired from local state.
 
 Each pass reads the server's complete collection listings, skips unchanged strong validators, merges each changed document and conditionally writes it. A verified readback is merged with current SQLite state inside one transaction. A receipt is saved only if the local result equals the verified server document. Sync runs while the app is open, after edits, and on demand. A device connected to multiple servers relays changes between them. Disconnecting removes that server from this device. The copies on the device and server remain available.
+
+For the device round-trip test, set `DAY_PLAN_TEST_DAV_URL`, `DAY_PLAN_TEST_DAV_USER`, and `DAY_PLAN_TEST_DAV_PASSWORD` for a dedicated writable HTTPS test collection. Run `python3 scripts/test-device-sync.py --ios <simulator-uuid> --android <emulator-serial>`. It creates one uniquely named synthetic task, edits and completes it on Android, and reads it on a fresh iOS replica. The fixture remains in the test collection’s Logbook.
 
 ## Project structure
 

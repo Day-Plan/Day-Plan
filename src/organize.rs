@@ -43,6 +43,67 @@ fn create_row(sc: Scene, kind: Kind) -> impl Piece {
     ))
     .spacing(Space::S)
 }
+pub fn project_details(sc: Scene, project: String) -> impl Piece {
+    let parent_id = Signal::new(project.clone());
+    let draft = Signal::new(String::new());
+    let add = move || {
+        let value = draft.get_untracked();
+        if !value.trim().is_empty()
+            && sc
+                .create(
+                    Kind::Heading,
+                    value.trim().into(),
+                    &parent_id.get_untracked(),
+                )
+                .is_some()
+        {
+            draft.set(String::new());
+        }
+    };
+    column((
+        text_area(sc.field(&project, "body"))
+            .id(day::id!(project_notes))
+            .placeholder(res::str::project_notes())
+            .min_lines(1),
+        each(
+            items(
+                move || {
+                    sc.library.with(|l| {
+                        l.values()
+                            .filter(|h| {
+                                h.kind == Kind::Heading
+                                    && h.get("parent") == parent_id.get()
+                                    && !h.flag("trash")
+                            })
+                            .map(|h| h.id.clone())
+                            .collect::<Vec<_>>()
+                    })
+                },
+                Clone::clone,
+            ),
+            move |slot| {
+                row((
+                    text_field(sc.field(&slot.get(), "title")).grow(Dimension::Width),
+                    button(res::str::move_trash())
+                        .icon(Symbol::Delete)
+                        .icon_only()
+                        .action(move || sc.edit(&slot.get(), "trash", "1".into())),
+                ))
+            },
+        ),
+        row((
+            text_field(draft)
+                .id(day::id!(heading_name))
+                .placeholder(res::str::heading())
+                .on_submit(add)
+                .grow(Dimension::Width),
+            button(res::str::new_heading())
+                .id(day::id!(new_heading))
+                .action(add),
+        )),
+    ))
+    .spacing(Space::S)
+}
 fn collection(sc: Scene, kind: Kind) -> impl Piece {
     section((
         create_row(sc, kind),
@@ -75,6 +136,10 @@ fn collection(sc: Scene, kind: Kind) -> impl Piece {
                     when(
                         move || kind == Kind::List,
                         move || parent(sc, &slot.get().1, Kind::Group),
+                    ),
+                    when(
+                        move || kind == Kind::List,
+                        move || project_details(sc, slot.get().1),
                     ),
                     button(move || {
                         if slot.get().0 {

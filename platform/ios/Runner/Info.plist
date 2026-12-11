@@ -53,5 +53,26 @@
 	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Unlock protected WebDAV credentials on this device.</string>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>$(DAY_URL_SCHEME)://inbox</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Inbox</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>$(DAY_URL_SCHEME)://today</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Today</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>$(DAY_URL_SCHEME)://find</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Quick Find</string>
+		</dict>
+	</array>
 </dict>
 </plist>

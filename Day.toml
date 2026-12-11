@@ -1,8 +1,10 @@
 # The Day project manifest: https://daybrite.dev/docs/reference/cli#the-conventional-project
 # `name` and `version` come from Cargo.toml.
 schema = 1
+share_target = ["text/plain"]
 
 [app]
+scheme = "dayplan"
 id = "org.appfair.app.SkipNotes"
 title = "Day-Plan"
 build = 66
@@ -30,9 +32,22 @@ google-play-id = "org.appfair.app.SkipNotes"
 # The native keychain stores WebDAV credentials. Its usage description is in the locale catalog.
 [permissions]
 biometrics = true
+notifications = true
 
 [sandbox.macos-appkit]
 enabled = true
 network-client = true
 bookmarks = false
-user-selected-files = "none"
+user-selected-files = "read-only"
+
+[[shortcuts]]
+route = "inbox"
+label = "inbox"
+
+[[shortcuts]]
+route = "today"
+label = "today"
+
+[[shortcuts]]
+route = "find"
+label = "quick_find"

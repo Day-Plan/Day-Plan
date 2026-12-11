@@ -31,14 +31,19 @@ day-piece-settings = "0.*"
 # The App Fair group every App Fair app carries in its settings.
 day-piece-appfair = "0.*"
 day-persistence = "0.*"
+calcard = { version = "0.3", default-features = false, features = ["wasm"] }
 day-sync = "0.*"
+day-part-local-notify = "0.*"
+day-part-permissions = "0.*"
 day-sync-webdav = "0.*"
+sha2 = "0.11"
+url = "2"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 day-part-keychain = "0.*"
-sha2 = "0.11"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [dev-dependencies]
 futures-lite = "2"

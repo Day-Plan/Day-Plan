@@ -9,22 +9,39 @@ use crate::{
 use day::prelude::*;
 use std::collections::BTreeSet;
 
-day::routes! { enum Smart { Inbox => "inbox", Today => "today", Planned => "planned", Starred => "starred", All => "all", Notes => "notes", Completed => "completed", Trash => "trash" } }
+day::routes! { enum Smart { Inbox => "inbox", Today => "today", Upcoming => "upcoming", Anytime => "anytime", Someday => "someday", Logbook => "logbook", Trash => "trash", Find => "find" } }
 
 fn smart(key: &str) -> (LocalizedText, VectorName, Color) {
     match key {
-        "today" => (res::str::today(), res::vectors::sun, color("amber")),
-        "planned" => (res::str::planned(), res::vectors::calendar, color("rose")),
-        "starred" => (res::str::starred(), res::vectors::star, color("amber")),
-        "all" => (res::str::all(), res::vectors::stack, color("blue")),
-        "notes" => (res::str::notes(), res::vectors::kind_note, color("mint")),
-        "completed" => (
+        "today" => (
+            res::str::today(),
+            res::vectors::today_star,
+            Color::hex(0xF5BE00),
+        ),
+        "upcoming" => (
+            res::str::planned(),
+            res::vectors::calendar,
+            Color::hex(0xE94666),
+        ),
+        "anytime" => (
+            res::str::anytime(),
+            res::vectors::layers,
+            Color::hex(0x4AA6A1),
+        ),
+        "someday" => (
+            res::str::someday(),
+            res::vectors::archive,
+            Color::hex(0xB7A365),
+        ),
+        "logbook" => (
             res::str::completed(),
-            res::vectors::kind_todo,
-            color("mint"),
+            res::vectors::logbook,
+            Color::hex(0x65AC74),
         ),
         "trash" => (res::str::trash(), res::vectors::trash_bin, color("slate")),
-        _ => (res::str::inbox(), res::vectors::inbox, color("iris")),
+        "find" => (res::str::quick_find(), res::vectors::search, color("slate")),
+        "inbox" => (res::str::inbox(), res::vectors::inbox, Color::hex(0x319FEB)),
+        _ => (res::str::list(), res::vectors::project, color("blue")),
     }
 }
 fn scope_title(sc: Scene) -> String {
@@ -49,31 +66,306 @@ fn summary(d: &Document, sc: Scene) -> String {
     if !d.tags().is_empty() {
         return d.tags().join(", ");
     }
-    d.get("body")
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .chars()
-        .take(120)
-        .collect()
+    sc.library.with(|l| {
+        l.get(d.get("parent"))
+            .filter(|p| !p.flag("trash"))
+            .map(name)
+            .unwrap_or_default()
+    })
 }
 fn change_done(sc: Scene, d: Document) {
     sc.edit(&d.id, "done", if d.flag("done") { "0" } else { "1" }.into());
 }
+#[derive(Clone, PartialEq)]
+struct PlannerRow {
+    id: String,
+    title: String,
+    detail: String,
+    section: String,
+    kind: Kind,
+    done: bool,
+    cancelled: bool,
+    color: String,
+}
+
 fn middle(sc: Scene) -> impl Piece {
+    let visible = day::reactive::Memo::new(move || sc.visible());
     let draft = Signal::new(String::new());
-    let capture = move || {
-        let v = draft.get_untracked();
-        if !v.trim().is_empty() {
-            sc.new_item(Kind::Task, v.trim().into());
-            if sc.message.get_untracked().is_empty() {
-                draft.set(String::new());
+    let composing = Signal::new(false);
+    let notes = Signal::new(String::new());
+    let steps = Signal::new(String::new());
+    watch(
+        move || (sc.scope.get(), sc.incoming.get()),
+        move |(scope, incoming), _| {
+            if scope.as_deref() == Some("inbox")
+                && let Some(incoming) = incoming
+            {
+                draft.set(incoming.title.clone());
+                notes.set(incoming.notes.clone());
+                steps.set(incoming.checklist.clone());
+                sc.incoming.set(None);
+                composing.set(true);
             }
+        },
+    );
+    let save = move |kind| {
+        let title = draft.get_untracked();
+        if title.trim().is_empty() && kind == Kind::Task {
+            return;
+        }
+        let saved = sc.capture_item(
+            kind,
+            title.trim().into(),
+            &notes.get_untracked(),
+            &steps.get_untracked(),
+        );
+        if saved.is_some() {
+            composing.set(false);
         }
     };
-    let can_capture = move || !matches!(sc.scope.get().as_deref(), Some("completed" | "trash"));
+    let capture = move || save(Kind::Task);
+    let can_capture = move || {
+        !matches!(
+            sc.scope.get().as_deref(),
+            Some("logbook" | "trash" | "find")
+        )
+    };
+    let events = crate::calendar::visible_events(sc);
+    let displayed = day::reactive::Memo::new(move || {
+        let scope = sc.scope.get().unwrap_or_default();
+        let today = sc.today.get();
+        let mut rows = visible.with(|docs| {
+            sc.library.with(|library| {
+                docs.iter()
+                    .map(|d| PlannerRow {
+                        id: d.id.clone(),
+                        title: name(d),
+                        detail: summary(d, sc),
+                        section: sc.section(d, &scope, &today, library),
+                        kind: d.kind,
+                        done: d.flag("done"),
+                        cancelled: d.get("done") == "cancelled",
+                        color: d.get("color").to_owned(),
+                    })
+                    .collect::<Vec<_>>()
+            })
+        });
+        if scope == "upcoming" {
+            let tomorrow = crate::scene::tomorrow(&today);
+            events.with(|data| {
+                for (i, event) in data.iter().enumerate() {
+                    let date =
+                        day::datetime::DayDate::from_epoch_days(event.start.div_euclid(86400))
+                            .to_string();
+                    rows.push(PlannerRow {
+                        id: format!("event:{i}"),
+                        title: event.name(),
+                        detail: event.time(),
+                        section: date.max(tomorrow.clone()),
+                        kind: Kind::Calendar,
+                        done: false,
+                        cancelled: false,
+                        color: String::new(),
+                    });
+                }
+            });
+            // Preserve manual task order and chronological event order inside each day.
+            rows.sort_by(|a, b| {
+                a.section
+                    .cmp(&b.section)
+                    .then_with(|| (a.kind != Kind::Calendar).cmp(&(b.kind != Kind::Calendar)))
+            });
+        }
+        rows
+    });
+    let rows = switch(
+        move || displayed.with(|rows| rows.iter().any(|r| !r.section.is_empty())),
+        move |grouped| item_rows(sc, visible, displayed, *grouped),
+    )
+    .grow(Dimension::Both);
+    column((
+        row((
+            vector(move || smart(sc.scope.get().as_deref().unwrap_or("inbox")).1)
+                .template()
+                .tint(move || smart(sc.scope.get().as_deref().unwrap_or("inbox")).2)
+                .frame(27.0, 27.0)
+                .decorative(),
+            label(move || scope_title(sc))
+                .font(Font::Title)
+                .weight(FontWeight::Bold)
+                .a11y(|a| a.role(Role::Heading(1))),
+            spacer(),
+            when(
+                move || {
+                    sc.scope
+                        .get()
+                        .is_some_and(|key| crate::model::valid_id(&key))
+                },
+                move || {
+                    button(res::str::details())
+                        .icon(Symbol::More)
+                        .icon_only()
+                        .plain()
+                        .id(day::id!(collection_details))
+                        .action(move || sc.selected.set(sc.scope.get_untracked()))
+                },
+            ),
+        ))
+        .spacing(Space::S)
+        .padding(Space::L),
+        cover(composing, move |_| {
+            column((
+                text_field(draft)
+                    .placeholder(res::str::quick_capture())
+                    .id(day::id!(quick_capture))
+                    .on_submit(capture),
+                text_area(notes)
+                    .placeholder(res::str::body())
+                    .min_lines(2)
+                    .id(day::id!(capture_notes)),
+                text_area(steps)
+                    .placeholder(res::str::capture_steps())
+                    .min_lines(2)
+                    .id(day::id!(capture_steps)),
+                row((
+                    button(res::str::cancel())
+                        .plain()
+                        .action(move || composing.set(false)),
+                    button(res::str::new_note())
+                        .icon(Symbol::New)
+                        .icon_only()
+                        .plain()
+                        .id(day::id!(new_note))
+                        .action(move || save(Kind::Note)),
+                    spacer(),
+                    button(res::str::save())
+                        .prominent()
+                        .id(day::id!(capture))
+                        .action(capture),
+                ))
+                .spacing(Space::S),
+            ))
+            .spacing(Space::M)
+            .padding(Space::L)
+        })
+        .half_sheet(),
+        when(
+            move || sc.scope.get().as_deref() == Some("find"),
+            move || {
+                text_field(sc.query)
+                    .placeholder(res::str::search_library())
+                    .id(day::id!(quick_find))
+                    .padding(Space::M)
+            },
+        ),
+        when(
+            move || {
+                sc.library.with(|l| {
+                    sc.scope
+                        .get()
+                        .and_then(|id| l.get(&id))
+                        .is_some_and(|p| p.kind == Kind::List && !p.get("body").is_empty())
+                })
+            },
+            move || {
+                label(move || {
+                    sc.library.with(|l| {
+                        sc.scope
+                            .get()
+                            .and_then(|id| l.get(&id))
+                            .map(|p| p.get("body").to_owned())
+                            .unwrap_or_default()
+                    })
+                })
+                .secondary()
+                .padding(Space::S)
+            },
+        ),
+        when(
+            move || {
+                sc.library
+                    .with(|l| l.values().any(|d| !d.flag("trash") && !d.tags().is_empty()))
+            },
+            move || {
+                let options = move || {
+                    sc.library.with(|l| {
+                        let tags = l
+                            .values()
+                            .filter(|d| !d.flag("trash"))
+                            .flat_map(Document::tags)
+                            .collect::<BTreeSet<_>>();
+                        std::iter::once((String::new(), res::str::all_tags().format()))
+                            .chain(tags.into_iter().map(|tag| (format!("tag:{tag}"), tag)))
+                            .collect::<Vec<_>>()
+                    })
+                };
+                labeled(
+                    res::str::filter_tag(),
+                    picker(sc.tag_filter, options).id(day::id!(tag_filter)),
+                )
+                .padding(Space::S)
+            },
+        ),
+        crate::calendar::agenda(sc, events),
+        rows,
+        when(
+            move || can_capture() && !composing.get(),
+            move || {
+                row((
+                    spacer(),
+                    button(res::str::new_task())
+                        .icon(Symbol::Add)
+                        .icon_only()
+                        .prominent()
+                        .tint(Color::hex(0x398CFF))
+                        .id(day::id!(quick_add))
+                        .action(move || {
+                            draft.set(String::new());
+                            notes.set(String::new());
+                            steps.set(String::new());
+                            composing.set(true);
+                        })
+                        .frame(50.0, 50.0)
+                        .corner_radius(25.0),
+                ))
+                .padding(Space::M)
+            },
+        ),
+    ))
+    .grow(Dimension::Both)
+    .background(Ink::adaptive(Color::hex(0xFFFFFF), Color::hex(0x191A1D)))
+    .toolbar(vec![
+        toolbar_menu(
+            day::id!(list_actions),
+            res::str::list_actions(),
+            vec![
+                menu_item(res::str::new_task())
+                    .action(move || sc.new_item(Kind::Task, String::new())),
+                menu_item(res::str::new_note())
+                    .action(move || sc.new_item(Kind::Note, String::new())),
+                menu_item(res::str::quick_find()).action(move || {
+                    sc.selected.set(None);
+                    navigate("find");
+                }),
+            ],
+        )
+        .icon(Symbol::More),
+    ])
+}
+fn item_rows(
+    sc: Scene,
+    visible: day::reactive::Memo<Vec<Document>>,
+    displayed: day::reactive::Memo<Vec<PlannerRow>>,
+    grouped: bool,
+) -> impl Piece {
+    let can_capture = move || {
+        !matches!(
+            sc.scope.get().as_deref(),
+            Some("logbook" | "trash" | "find")
+        )
+    };
     let rows = list(
-        items(move || sc.visible(), |d: &Document| d.id.clone()),
+        items(move || displayed.get(), |d: &PlannerRow| d.id.clone()),
         move |slot| {
             row((
                 switch(
@@ -81,7 +373,7 @@ fn middle(sc: Scene) -> impl Piece {
                     move |is_task| {
                         if *is_task {
                             button(move || {
-                                if slot.field(|d| d.flag("done")) {
+                                if slot.field(|d| d.done) {
                                     res::str::reopen()
                                 } else {
                                     res::str::done()
@@ -89,35 +381,47 @@ fn middle(sc: Scene) -> impl Piece {
                                 .format()
                             })
                             .icon(move || {
-                                if slot.field(|d| d.flag("done")) {
+                                if slot.field(|d| d.cancelled) {
+                                    Symbol::Close
+                                } else if slot.field(|d| d.done) {
                                     Symbol::Check
                                 } else {
-                                    Symbol::Circle
+                                    Symbol::Rectangle
                                 }
                             })
                             .icon_only()
                             .plain()
                             .id_of(move || day::id!(row_done, slot.key()))
-                            .action(move || change_done(sc, slot.get()))
+                            .action(move || {
+                                let row = slot.get();
+                                sc.edit(&row.id, "done", if row.done { "0" } else { "1" }.into());
+                            })
                             .any()
                         } else {
-                            vector(res::vectors::kind_note)
-                                .template()
-                                .tint(move || slot.field(|d| color(d.get("color"))))
-                                .frame(24.0, 24.0)
-                                .decorative()
-                                .any()
+                            vector(move || {
+                                slot.field(|d| match d.kind {
+                                    Kind::Calendar => res::vectors::calendar,
+                                    Kind::List => res::vectors::project,
+                                    Kind::Group => res::vectors::stack,
+                                    _ => res::vectors::kind_note,
+                                })
+                            })
+                            .template()
+                            .tint(move || slot.field(|d| color(&d.color)))
+                            .frame(24.0, 24.0)
+                            .decorative()
+                            .any()
                         }
                     },
                 ),
                 column((
-                    label(move || slot.field(name))
-                        .font(Font::Headline)
+                    label(move || slot.field(|d| d.title.clone()))
+                        .font(Font::Body)
                         .single_line(),
                     when(
-                        move || !slot.field(|d| summary(d, sc)).is_empty(),
+                        move || !slot.field(|d| d.detail.is_empty()),
                         move || {
-                            label(move || slot.field(|d| summary(d, sc)))
+                            label(move || slot.field(|d| d.detail.clone()))
                                 .font(Font::Footnote)
                                 .secondary()
                                 .single_line()
@@ -127,26 +431,13 @@ fn middle(sc: Scene) -> impl Piece {
                 .align(HAlign::Leading)
                 .spacing(Space::XS)
                 .grow(Dimension::Width),
-                when(
-                    move || slot.field(|d| d.flag("star")),
-                    move || {
-                        vector(res::vectors::star)
-                            .template()
-                            .tint(color("amber"))
-                            .decorative()
-                            .frame(15.0, 15.0)
-                    },
-                ),
-                vector(res::vectors::color_dot)
-                    .template()
-                    .tint(move || slot.field(|d| color(d.get("color"))))
-                    .decorative()
-                    .frame(9.0, 9.0),
             ))
             .spacing(Space::S)
             .padding(Space::S)
             .context_menu(move || {
-                let d = slot.get();
+                let Some(d) = sc.library.with_untracked(|l| l.get(&slot.key()).cloned()) else {
+                    return Vec::new();
+                };
                 let mut menu = vec![];
                 if d.kind == Kind::Task && !d.flag("trash") {
                     let task = d.clone();
@@ -158,6 +449,30 @@ fn middle(sc: Scene) -> impl Piece {
                         })
                         .action(move || change_done(sc, task.clone())),
                     );
+                }
+                if d.kind == Kind::Task && !d.flag("done") && !d.flag("trash") {
+                    let id = d.id.clone();
+                    menu.push(
+                        menu_item(res::str::cancel_task())
+                            .action(move || sc.edit(&id, "done", "cancelled".into())),
+                    );
+                }
+                if sc.can_reorder()
+                    && let Some(index) =
+                        visible.with(|docs| docs.iter().position(|row| row.id == d.id))
+                {
+                    if index > 0 {
+                        menu.push(
+                            menu_item(res::str::move_up())
+                                .action(move || sc.reorder(index, index - 1)),
+                        );
+                    }
+                    if index + 1 < visible.with(Vec::len) {
+                        menu.push(
+                            menu_item(res::str::move_down())
+                                .action(move || sc.reorder(index, index + 1)),
+                        );
+                    }
                 }
                 let trash = d.flag("trash");
                 menu.push(
@@ -171,136 +486,155 @@ fn middle(sc: Scene) -> impl Piece {
                 menu
             })
         },
-    )
-    .on_select(move |id: String| sc.selected.set(Some(id)))
-    .selected_rows(move || {
-        sc.selected
-            .get()
-            .and_then(|id| sc.visible().iter().position(|d| d.id == id))
-            .into_iter()
-            .collect()
-    })
-    .swipe_leading(move |i| {
-        let row = sc.visible().get(i).cloned();
-        row.filter(|d| d.kind == Kind::Task && !d.flag("trash"))
-            .map(|d| {
-                swipe_action(if d.flag("done") {
-                    res::str::reopen()
-                } else {
-                    res::str::done()
-                })
-                .symbol(Symbol::Check)
-                .action(move || change_done(sc, d.clone()))
-            })
-            .into_iter()
-            .collect()
-    })
-    .empty(move || {
-        column((
-            vector(move || smart(sc.scope.get().as_deref().unwrap_or_default()).1)
-                .template()
-                .tint(color("iris"))
-                .frame(38.0, 38.0)
-                .decorative(),
-            label(move || {
-                if !sc.query.get().is_empty() {
-                    res::str::empty_search()
-                } else {
-                    match sc.scope.get().as_deref() {
-                        Some("today") => res::str::empty_today(),
-                        Some("inbox") => res::str::empty_inbox(),
-                        _ => res::str::empty_list(),
-                    }
-                }
-                .format()
-            })
-            .font(Font::Headline),
-            when(
-                move || can_capture() && sc.query.get().is_empty(),
-                move || {
-                    label(move || {
-                        if sc.scope.get().as_deref() == Some("today") {
-                            res::str::empty_day_hint()
-                        } else {
-                            res::str::empty_capture()
-                        }
-                        .format()
-                    })
-                    .secondary()
-                    .align(TextAlign::Center)
-                },
-            ),
-        ))
-        .spacing(Space::M)
-        .padding(Space::L)
-    })
-    .id(day::id!(item_list))
-    .grow(Dimension::Both);
-    column((
-        column((
-            row((
-                column((
-                    label(move || scope_title(sc))
-                        .font(Font::Title)
-                        .weight(FontWeight::Bold)
-                        .color(Color::hex(0xFFFFFF))
-                        .a11y(|a| a.role(Role::Heading(1))),
-                    label(move || res::str::item_count(sc.visible().len() as i64).format())
-                        .font(Font::Footnote)
-                        .color(Color::hex(0xEAE2F0)),
-                ))
-                .align(HAlign::Leading)
-                .spacing(Space::XS)
-                .grow(Dimension::Width),
-                vector(res::vectors::hills).frame(105.0, 64.0).decorative(),
-            ))
-            .padding(Space::M)
-            .grow(Dimension::Width)
-            .background(Color::hex(0x514468))
-            .corner_radius(12.0),
-            when(can_capture, move || {
-                row((
-                    text_field(draft)
-                        .placeholder(res::str::quick_capture())
-                        .id(day::id!(quick_capture))
-                        .on_submit(capture)
-                        .grow(Dimension::Width),
-                    button(res::str::add())
-                        .icon(Symbol::Add)
-                        .icon_only()
-                        .id(day::id!(capture))
-                        .action(capture),
-                ))
-                .spacing(Space::S)
-            }),
-            labeled(
-                res::str::sort(),
-                picker(
-                    sc.sort,
-                    [
-                        (0, res::str::sort_focus()),
-                        (1, res::str::sort_title()),
-                        (2, res::str::sort_due()),
-                    ],
+    );
+    let rows = if grouped {
+        rows.sections(
+            move |i| {
+                displayed.with(|rows| rows.get(i).map(|r| r.section.clone()).unwrap_or_default())
+            },
+            move |slot| {
+                let title = move || slot.field(|d| d.section.clone());
+                when(
+                    move || !title().is_empty(),
+                    move || {
+                        label(move || {
+                            let key = title();
+                            match day::datetime::DayDate::parse_iso(&key) {
+                                Some(date) => {
+                                    let formatted = day::format_date(
+                                        (date.to_epoch_days() * 86400) as f64,
+                                        day::DateFields::MonthDay,
+                                    );
+                                    if key == crate::scene::tomorrow(&sc.today.get()) {
+                                        res::str::tomorrow_date(formatted).format()
+                                    } else {
+                                        formatted
+                                    }
+                                }
+                                None => key,
+                            }
+                        })
+                        .font(Font::Headline)
+                        .padding(Space::S)
+                    },
                 )
-                .id(day::id!(sort)),
-            ),
-        ))
-        .align(HAlign::Leading)
-        .spacing(Space::M)
-        .padding(Space::L),
-        rows,
-    ))
-    .grow(Dimension::Both)
-    .searchable(Search::new(sc.query).prompt(res::str::search()))
-    .toolbar(vec![
-        toolbar_button(day::id!(new_task), res::str::new_task())
-            .icon(Symbol::Add)
-            .action(move || sc.new_item(Kind::Task, String::new())),
-        toolbar_button(day::id!(new_note), res::str::new_note())
-            .icon(Symbol::New)
-            .action(move || sc.new_item(Kind::Note, String::new())),
-    ])
+                .height(move || if title().is_empty() { 0.0 } else { 36.0 })
+            },
+        )
+    } else {
+        rows
+    };
+    rows.row_height(RowHeight::Uniform(50.0))
+        .reorderable(
+            Reorder::new(move |from, to| {
+                let indices =
+                    displayed.with(|r| Some((r.get(from)?.id.clone(), r.get(to)?.id.clone())));
+                if let Some((a, b)) = indices.and_then(|(a, b)| {
+                    visible.with(|v| {
+                        Some((
+                            v.iter().position(|d| d.id == a)?,
+                            v.iter().position(|d| d.id == b)?,
+                        ))
+                    })
+                }) {
+                    sc.reorder(a, b);
+                }
+            })
+            .enabled(move || sc.can_reorder()),
+        )
+        .on_select(move |id: String| {
+            if id.starts_with("event:") {
+                if let Some(event) =
+                    displayed.with(|rows| rows.iter().find(|r| r.id == id).cloned())
+                {
+                    day::task(async move {
+                        Alert::new(event.title)
+                            .message(event.detail)
+                            .button(res::str::close(), ())
+                            .present()
+                            .await;
+                    });
+                }
+                return;
+            }
+            if sc.library.with_untracked(|l| {
+                l.get(&id).is_some_and(|p| {
+                    matches!(p.kind, Kind::List | Kind::Group)
+                        && !p.flag("done")
+                        && !p.flag("trash")
+                })
+            }) {
+                navigate(&id);
+            } else {
+                sc.selected.set(Some(id));
+            }
+        })
+        .selected_rows(move || {
+            sc.selected
+                .get()
+                .and_then(|id| displayed.with(|rows| rows.iter().position(|r| r.id == id)))
+                .into_iter()
+                .collect()
+        })
+        .swipe_leading(move |i| {
+            let row = displayed.with(|rows| {
+                rows.get(i)
+                    .and_then(|r| sc.library.with(|lib| lib.get(&r.id).cloned()))
+            });
+            row.filter(|d| d.kind == Kind::Task && !d.flag("trash"))
+                .map(|d| {
+                    swipe_action(if d.flag("done") {
+                        res::str::reopen()
+                    } else {
+                        res::str::done()
+                    })
+                    .symbol(Symbol::Check)
+                    .action(move || change_done(sc, d.clone()))
+                })
+                .into_iter()
+                .collect()
+        })
+        .empty(move || {
+            column((
+                vector(move || smart(sc.scope.get().as_deref().unwrap_or_default()).1)
+                    .template()
+                    .tint(color("iris"))
+                    .frame(38.0, 38.0)
+                    .decorative(),
+                label(move || {
+                    if !sc.query.get().is_empty() {
+                        res::str::empty_search()
+                    } else {
+                        match sc.scope.get().as_deref() {
+                            Some("today") => res::str::empty_today(),
+                            Some("inbox") => res::str::empty_inbox(),
+                            _ => res::str::empty_list(),
+                        }
+                    }
+                    .format()
+                })
+                .font(Font::Headline),
+                when(
+                    move || can_capture() && sc.query.get().is_empty(),
+                    move || {
+                        label(move || {
+                            if sc.scope.get().as_deref() == Some("today") {
+                                res::str::empty_day_hint()
+                            } else {
+                                res::str::empty_capture()
+                            }
+                            .format()
+                        })
+                        .secondary()
+                        .align(TextAlign::Center)
+                    },
+                ),
+            ))
+            .spacing(Space::M)
+            .padding(Space::L)
+        })
+        .id(day::id!(item_list))
+        .grow(Dimension::Both)
 }
 #[derive(Clone, Copy)]
 struct Selection(Scene);
@@ -313,6 +647,7 @@ impl Binding<Option<String>> for Selection {
     }
     fn write(&self, v: Option<String>) {
         if self.peek() != v {
+            self.0.tag_filter.set(String::new());
             self.0.selected.set(None);
             self.0.query.set(String::new());
             self.0.scope.set(v);
@@ -331,7 +666,7 @@ pub fn shell(sc: Scene, prefs: day_piece_settings::Prefs) -> impl Piece {
                 let n = sc
                     .library
                     .with(|l| l.values().filter(|d| in_scope(d, &k, l, &today)).count());
-                if n > 0 {
+                if n > 0 && matches!(k.as_str(), "today" | "inbox") {
                     day::format_decimal(n as f64, 0)
                 } else {
                     String::new()
@@ -340,12 +675,14 @@ pub fn shell(sc: Scene, prefs: day_piece_settings::Prefs) -> impl Piece {
     };
     let nav = nav(Selection(sc))
         .style(NavStyle::Sidebar)
-        .title(res::str::app_title())
         .content_list(
             ContentList::new(move || middle(sc))
                 .width(370.0)
                 .only_for(|k: &Option<String>| {
-                    !matches!(k.as_deref(), Some("organize" | "servers" | "settings"))
+                    !matches!(
+                        k.as_deref(),
+                        Some("organize" | "servers" | "settings" | "calendars")
+                    )
                 })
                 .detail_for(sc.selected)
                 .detail_title(move || {
@@ -360,56 +697,46 @@ pub fn shell(sc: Scene, prefs: day_piece_settings::Prefs) -> impl Piece {
         .section(
             res::str::workspace(),
             (
+                smart_row(Smart::Find),
                 smart_row(Smart::Inbox),
                 smart_row(Smart::Today),
-                smart_row(Smart::Planned),
-                smart_row(Smart::Starred),
-                smart_row(Smart::All),
-                smart_row(Smart::Notes),
-                smart_row(Smart::Completed),
-                smart_row(Smart::Trash),
+                smart_row(Smart::Upcoming),
+                smart_row(Smart::Anytime),
+                smart_row(Smart::Someday),
+                smart_row(Smart::Logbook),
             ),
         )
         .items(nav_items(
             move || {
                 sc.library.with(|l| {
-                    let mut rows: Vec<_> = l
-                        .values()
-                        .filter(|d| d.kind == Kind::List && !d.flag("trash"))
-                        .map(|d| {
-                            let g = l
-                                .get(d.get("parent"))
-                                .filter(|g| g.kind == Kind::Group && !g.flag("trash"));
-                            (
-                                g.map(name).unwrap_or_else(|| res::str::lists().format()),
-                                g.map(|g| g.id.clone()).unwrap_or_default(),
-                                name(d),
-                                d.id.clone(),
-                                d.get("color").to_owned(),
-                            )
-                        })
-                        .collect();
-                    rows.sort();
-                    let mut last = None;
-                    rows.into_iter()
-                        .map(|(group, gid, name, id, tint)| {
-                            let header =
-                                (last.as_ref() != Some(&gid)).then(|| (gid.clone(), group));
-                            last = Some(gid);
-                            (name, id, tint, header)
-                        })
-                        .collect::<Vec<_>>()
+                    let mut entries = Vec::new();
+                    for p in l.values().filter(|p| {
+                        matches!(p.kind, Kind::List | Kind::Group)
+                            && !p.flag("trash")
+                            && !p.flag("done")
+                    }) {
+                        let area = l
+                            .get(p.get("parent"))
+                            .filter(|a| a.kind == Kind::Group && !a.flag("trash"));
+                        let group = if p.kind == Kind::Group {
+                            name(p)
+                        } else {
+                            area.map(name).unwrap_or_default()
+                        };
+                        entries.push((group, p.kind == Kind::List, name(p), p.id.clone()));
+                    }
+                    entries.sort();
+                    entries
                 })
             },
-            |(name, id, tint, header): &(String, String, String, Option<(String, String)>)| {
-                let row = item(id.clone(), name.clone())
-                    .icon(res::vectors::stack)
-                    .icon_tint(color(tint));
-                if let Some((id, title)) = header {
-                    row.section_id(format!("group-{id}"), title.clone())
-                } else {
-                    row
-                }
+            |(_, project, title, id): &(String, bool, String, String)| {
+                item(id.clone(), title.clone())
+                    .icon(if *project {
+                        res::vectors::project
+                    } else {
+                        res::vectors::stack
+                    })
+                    .icon_tint(color("slate"))
             },
         ))
         .section(
@@ -435,6 +762,10 @@ pub fn shell(sc: Scene, prefs: day_piece_settings::Prefs) -> impl Piece {
         .section(
             res::str::tools(),
             (
+                smart_row(Smart::Trash),
+                item("calendars".to_owned(), res::str::calendars())
+                    .icon(res::vectors::calendar)
+                    .page(move || crate::calendar::page(sc)),
                 item("organize".to_string(), res::str::organize())
                     .icon(res::vectors::stack)
                     .page(move || organize::page(sc)),
@@ -448,6 +779,7 @@ pub fn shell(sc: Scene, prefs: day_piece_settings::Prefs) -> impl Piece {
         .id(day::id!(nav));
     column((
         nav.grow(Dimension::Both),
+        crate::reminders::banner(sc),
         when(
             move || !sc.message.get().is_empty(),
             move || label(move || sc.message.get()).padding(Space::S),

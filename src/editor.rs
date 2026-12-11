@@ -46,7 +46,9 @@ pub fn parent(sc: Scene, id: &str, kind: Kind) -> impl Piece + use<> {
         picker(sc.field(id, "parent"), move || {
             let mut options = sc.library.with(|l| {
                 l.values()
-                    .filter(|d| d.kind == kind && !d.flag("trash"))
+                    .filter(|d| {
+                        (d.kind == kind || !group && d.kind == Kind::Group) && !d.flag("trash")
+                    })
                     .map(|d| (d.id.clone(), name(d)))
                     .collect::<Vec<_>>()
             });
@@ -58,7 +60,7 @@ pub fn parent(sc: Scene, id: &str, kind: Kind) -> impl Piece + use<> {
                     if group {
                         res::str::no_group()
                     } else {
-                        res::str::inbox()
+                        res::str::no_project()
                     }
                     .format(),
                 ),
@@ -69,31 +71,275 @@ pub fn parent(sc: Scene, id: &str, kind: Kind) -> impl Piece + use<> {
     )
 }
 #[derive(Clone)]
-struct DateToggle {
+struct When {
     field: Field<String>,
     today: Signal<String>,
-    exact: bool,
 }
-impl DateToggle {
-    fn matches(&self, v: &str, date: &str) -> bool {
-        if self.exact { v == date } else { !v.is_empty() }
+impl When {
+    fn choice(value: &str, today: &str) -> u8 {
+        match value {
+            "" => 0,
+            "anytime" => 1,
+            "someday" => 4,
+            v if v == today => 2,
+            v if v.strip_prefix("evening:") == Some(today) => 3,
+            _ => 5,
+        }
     }
 }
-impl Binding<bool> for DateToggle {
+impl Binding<u8> for When {
+    fn read(&self) -> u8 {
+        Self::choice(&self.field.read(), &self.today.get())
+    }
+    fn peek(&self) -> u8 {
+        Self::choice(&self.field.peek(), &self.today.get_untracked())
+    }
+    fn write(&self, choice: u8) {
+        let today = self.today.get_untracked();
+        let value = match choice {
+            0 => String::new(),
+            1 => "anytime".into(),
+            2 => today,
+            3 => format!("evening:{today}"),
+            4 => "someday".into(),
+            _ => crate::scene::tomorrow(&today),
+        };
+        self.field.write(value);
+    }
+    fn write_teardown(&self, _: u8) {}
+}
+
+#[derive(Clone)]
+struct Deadline(Field<String>);
+impl Binding<bool> for Deadline {
     fn read(&self) -> bool {
-        self.matches(&self.field.read(), &self.today.get())
+        !self.0.read().is_empty()
     }
     fn peek(&self) -> bool {
-        self.matches(&self.field.peek(), &self.today.get_untracked())
+        !self.0.peek().is_empty()
     }
-    fn write(&self, v: bool) {
-        self.field.write(if v {
-            self.today.get_untracked()
+    fn write(&self, enabled: bool) {
+        self.0.write(if enabled {
+            DayDate::today_local().to_string()
         } else {
             String::new()
         });
     }
     fn write_teardown(&self, _: bool) {}
+}
+
+fn parse_when(text: &str, today: DayDate) -> Option<String> {
+    let query = text.trim().to_lowercase();
+    if let Some(date) = DayDate::parse_iso(&query) {
+        return Some(date.to_string());
+    }
+    let day = today.to_epoch_days();
+    for (message, value) in [
+        (res::str::today(), today.to_string()),
+        (
+            res::str::tomorrow(),
+            DayDate::from_epoch_days(day + 1).to_string(),
+        ),
+        (res::str::evening(), format!("evening:{today}")),
+        (res::str::anytime(), "anytime".into()),
+        (res::str::someday(), "someday".into()),
+    ] {
+        if query == message.format().to_lowercase() {
+            return Some(value);
+        }
+    }
+    let words = [
+        res::str::monday(),
+        res::str::tuesday(),
+        res::str::wednesday(),
+        res::str::thursday(),
+        res::str::friday(),
+        res::str::saturday(),
+        res::str::sunday(),
+    ];
+    let weekday = (day + 3).rem_euclid(7);
+    let target = words
+        .iter()
+        .position(|s| s.format().to_lowercase() == query)? as i64;
+    Some(DayDate::from_epoch_days(day + (target - weekday - 1).rem_euclid(7) + 1).to_string())
+}
+
+fn typed_when(sc: Scene, id: Signal<String>) -> impl Piece {
+    let query = Signal::new(String::new());
+    let apply = move || {
+        if let Some(value) = parse_when(&query.get_untracked(), DayDate::today_local()) {
+            sc.edit(&id.get_untracked(), "day", value);
+            if sc.message.get_untracked().is_empty() {
+                query.set(String::new());
+            }
+        } else {
+            sc.message.set(res::str::date_hint().format());
+        }
+    };
+    row((
+        text_field(query)
+            .placeholder(res::str::date_hint())
+            .on_submit(apply)
+            .id(day::id!(typed_when))
+            .grow(Dimension::Width),
+        button(res::str::apply_date())
+            .plain()
+            .enabled(move || !query.get().trim().is_empty())
+            .action(apply),
+    ))
+    .spacing(Space::S)
+}
+#[derive(Clone)]
+struct RegularSchedule {
+    sc: Scene,
+    id: String,
+}
+impl Binding<bool> for RegularSchedule {
+    fn peek(&self) -> bool {
+        !self.sc.field(&self.id, "anchor").peek().is_empty()
+    }
+    fn write_teardown(&self, _: bool) {}
+
+    fn read(&self) -> bool {
+        !self.sc.field(&self.id, "anchor").read().is_empty()
+    }
+    fn write(&self, value: bool) {
+        let anchor = self
+            .sc
+            .library
+            .with_untracked(|l| l.get(&self.id).and_then(|d| d.start()).map(str::to_owned))
+            .unwrap_or_else(crate::scene::today);
+        self.sc.edit(
+            &self.id,
+            "anchor",
+            if value { anchor } else { String::new() },
+        );
+    }
+}
+pub fn schedule(sc: Scene, key: &str, is_task: bool) -> impl Piece + use<> {
+    let id = Signal::new(key.to_owned());
+    let selection = When {
+        field: sc.field(key, "day"),
+        today: sc.today,
+    };
+    let due = sc.field(key, "due");
+    section((
+        labeled(
+            res::str::when_label(),
+            picker(
+                selection.clone(),
+                [
+                    (0, res::str::unscheduled()),
+                    (1, res::str::anytime()),
+                    (2, res::str::today()),
+                    (3, res::str::evening()),
+                    (4, res::str::someday()),
+                    (5, res::str::choose_date()),
+                ],
+            )
+            .id(day::id!(item_when)),
+        ),
+        when_date(sc, id, selection),
+        typed_when(sc, id),
+        labeled(
+            res::str::schedule(),
+            toggle(Deadline(due.clone())).id(day::id!(schedule)),
+        ),
+        when(
+            move || !due.read().is_empty(),
+            move || {
+                labeled(
+                    res::str::due(),
+                    date_picker(sc.binding(
+                        &id.get(),
+                        "due",
+                        |s| DayDate::parse_iso(s).unwrap_or_default(),
+                        |d| d.to_string(),
+                    ))
+                    .id(day::id!(item_due)),
+                )
+            },
+        ),
+        when(
+            move || is_task,
+            move || {
+                labeled(
+                    res::str::repeat_rule(),
+                    picker(
+                        sc.field(&id.get(), "repeat"),
+                        [
+                            (String::new(), res::str::no_repeat()),
+                            ("daily".into(), res::str::daily()),
+                            ("weekly".into(), res::str::weekly()),
+                            ("monthly".into(), res::str::monthly()),
+                            ("yearly".into(), res::str::yearly()),
+                        ],
+                    )
+                    .id(day::id!(item_repeat)),
+                )
+            },
+        ),
+        when(
+            move || is_task && !sc.field(&id.get(), "repeat").read().is_empty(),
+            move || {
+                column((
+                    labeled(
+                        res::str::regular_schedule(),
+                        toggle(RegularSchedule { sc, id: id.get() }).id(day::id!(regular_schedule)),
+                    ),
+                    label(res::str::regular_schedule_hint()).secondary(),
+                ))
+            },
+        ),
+    ))
+}
+
+fn when_date(sc: Scene, id: Signal<String>, selection: When) -> impl Piece {
+    when(
+        move || selection.read() == 5 || selection.read() == 2,
+        move || {
+            labeled(
+                res::str::start_date(),
+                date_picker(sc.binding(
+                    &id.get(),
+                    "day",
+                    |s| DayDate::parse_iso(s).unwrap_or_else(DayDate::today_local),
+                    |d| d.to_string(),
+                ))
+                .id(day::id!(item_start)),
+            )
+        },
+    )
+}
+
+fn heading_picker(sc: Scene, key: &str) -> impl Piece + use<> {
+    let id = Signal::new(key.to_owned());
+    let options = move || {
+        sc.library.with(|l| {
+            let mut rows = vec![(String::new(), res::str::no_heading().format())];
+            if let Some(task) = l.get(&id.get()) {
+                rows.extend(
+                    l.values()
+                        .filter(|h| {
+                            h.kind == Kind::Heading
+                                && !h.flag("trash")
+                                && h.get("parent") == task.get("parent")
+                        })
+                        .map(|h| (h.id.clone(), name(h))),
+                );
+            }
+            rows
+        })
+    };
+    when(
+        move || options().len() > 1,
+        move || {
+            labeled(
+                res::str::heading(),
+                picker(sc.field(&id.get(), "heading"), options).id(day::id!(item_heading)),
+            )
+        },
+    )
 }
 fn tags(sc: Scene, id: &str) -> impl Piece + use<> {
     let input = Signal::new(String::new());
@@ -229,7 +475,7 @@ fn form_for(sc: Scene, id: &str) -> impl Piece + use<> {
     let is_task = sc
         .library
         .with_untracked(|l| l.get(&k).is_some_and(|d| d.kind == Kind::Task));
-    let due = sc.field(&k, "due");
+    let preview = Signal::new(false);
     let trashed = move || {
         sc.library
             .with(|l| l.get(&id.get()).is_some_and(|d| d.flag("trash")))
@@ -241,12 +487,39 @@ fn form_for(sc: Scene, id: &str) -> impl Piece + use<> {
                     res::str::title(),
                     text_field(sc.field(&k, "title")).id(day::id!(item_title)),
                 ),
-                text_area(sc.field(&k, "body"))
-                    .placeholder(res::str::body_hint())
-                    .a11y(|a| a.label(res::str::body()))
-                    .min_lines(4)
-                    .max_lines(14)
-                    .id(day::id!(item_body)),
+                when(
+                    move || !preview.get(),
+                    move || {
+                        text_area(sc.field(&id.get(), "body"))
+                            .placeholder(res::str::body_hint())
+                            .a11y(|a| a.label(res::str::body()))
+                            .min_lines(3)
+                            .max_lines(14)
+                            .id(day::id!(item_body))
+                    },
+                ),
+                when(
+                    move || preview.get(),
+                    move || markdown(move || sc.field(&id.get(), "body").read()).selectable_text(),
+                ),
+                when(
+                    move || {
+                        sc.library
+                            .with(|l| l.get(&id.get()).is_some_and(|d| !d.get("body").is_empty()))
+                    },
+                    move || {
+                        button(move || {
+                            if preview.get() {
+                                res::str::edit_note().format()
+                            } else {
+                                res::str::preview_note().format()
+                            }
+                        })
+                        .plain()
+                        .id(day::id!(preview_notes))
+                        .action(move || preview.update(|v| *v = !*v))
+                    },
+                ),
                 versions(sc, &k, "title"),
                 versions(sc, &k, "body"),
             ))
@@ -265,49 +538,25 @@ fn form_for(sc: Scene, id: &str) -> impl Piece + use<> {
                         )
                     },
                 ),
-                labeled(
-                    res::str::star(),
-                    toggle(sc.flag(&k, "star")).id(day::id!(item_star)),
-                ),
-                labeled(
-                    res::str::my_day(),
-                    toggle(DateToggle {
-                        field: sc.field(&k, "day"),
-                        today: sc.today,
-                        exact: true,
-                    })
-                    .id(day::id!(item_today)),
-                ),
-                labeled(
-                    res::str::schedule(),
-                    toggle(DateToggle {
-                        field: due.clone(),
-                        today: sc.today,
-                        exact: false,
-                    })
-                    .id(day::id!(schedule)),
-                ),
-                when(
-                    move || !due.read().is_empty(),
-                    move || {
-                        labeled(
-                            res::str::due(),
-                            date_picker(sc.binding(
-                                &id.get(),
-                                "due",
-                                |s| DayDate::parse_iso(s).unwrap_or_default(),
-                                |d| d.to_string(),
-                            ))
-                            .id(day::id!(item_due)),
-                        )
-                    },
-                ),
                 parent(sc, &k, Kind::List),
+                heading_picker(sc, &k),
                 palette(sc, &k),
             ))
             .title(res::str::details()),
+            schedule(sc, &k, is_task),
+            when(
+                move || is_task,
+                move || crate::reminders::controls(sc, &id.get()),
+            ),
             steps(sc, &k),
             tags(sc, &k),
+            when(
+                move || is_task && !sc.flag(&id.get(), "done").read() && !trashed(),
+                move || {
+                    button(res::str::cancel_task())
+                        .action(move || sc.edit(&id.get(), "done", "cancelled".into()))
+                },
+            ),
             section((button(move || {
                 if trashed() {
                     res::str::restore()
@@ -331,6 +580,49 @@ fn form_for(sc: Scene, id: &str) -> impl Piece + use<> {
         .padding(Space::M),
     )
 }
+fn collection_form(sc: Scene, key: &str, kind: Kind) -> impl Piece + use<> {
+    let id = Signal::new(key.to_owned());
+    scroll(
+        form((
+            labeled(
+                res::str::title(),
+                text_field(sc.field(key, "title")).id(day::id!(collection_title)),
+            ),
+            when(
+                move || kind == Kind::List,
+                move || {
+                    section((
+                        crate::organize::project_details(sc, id.get()),
+                        parent(sc, &id.get(), Kind::Group),
+                        labeled(res::str::done(), toggle(sc.flag(&id.get(), "done"))),
+                        schedule(sc, &id.get(), true),
+                    ))
+                },
+            ),
+            tags(sc, key),
+            when(
+                move || kind == Kind::List,
+                move || {
+                    button(res::str::cancel_project())
+                        .action(move || sc.edit(&id.get(), "done", "cancelled".into()))
+                },
+            ),
+            button(move || {
+                if sc.flag(&id.get(), "trash").read() {
+                    res::str::restore().format()
+                } else {
+                    res::str::move_trash().format()
+                }
+            })
+            .action(move || {
+                let flag = sc.flag(&id.get(), "trash");
+                flag.write(!flag.peek());
+            }),
+        ))
+        .padding(Space::M),
+    )
+}
+
 pub fn editor(sc: Scene) -> impl Piece + use<> {
     column((
         when(
@@ -352,7 +644,13 @@ pub fn editor(sc: Scene) -> impl Piece + use<> {
                 .grow(Dimension::Both)
             },
         ),
-        keyed(move || sc.selected.get(), move |id| form_for(sc, id)),
+        keyed(
+            move || sc.selected.get(),
+            move |id| match sc.library.with_untracked(|l| l.get(id).map(|d| d.kind)) {
+                Some(kind @ (Kind::Group | Kind::List)) => collection_form(sc, id, kind).any(),
+                _ => form_for(sc, id).any(),
+            },
+        ),
     ))
     .grow(Dimension::Both)
 }

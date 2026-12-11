@@ -1,0 +1,125 @@
+# Copyright © The Daybrite Project
+# SPDX-License-Identifier: CC-BY-SA-4.0
+# Synthetic tasks. Launch with DAY_PLAN_WALKTHROUGH=1 for an in-memory library.
+flow:
+  - wait_for: { id: nav }
+  - navigate: { route: calendars }
+  - pause: { secs: 0.6 }
+  - input: { id: calendar_name, text: "Field calendar" }
+  - input:
+      id: calendar_data
+      text: |
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        BEGIN:VEVENT
+        UID:coastal-team@fixture.invalid
+        DTSTART:20260101T093000
+        DTEND:20260101T100000
+        RRULE:FREQ=DAILY;COUNT=3650
+        SUMMARY:Field team briefing
+        END:VEVENT
+        END:VCALENDAR
+  - tap: { id: calendar_import }
+  - navigate: { route: organize }
+  - pause: { secs: 0.6 }
+  - input: { id: group_name, text: "Fieldwork" }
+  - tap: { id: new_group }
+  - input: { id: list_name, text: "Coastal survey" }
+  - tap: { id: new_list }
+  - select: { id: parent_picker, index: 1 }
+  - input: { id: project_notes, text: "Prepare the route and equipment for the next survey." }
+  - input: { id: heading_name, text: "Before leaving" }
+  - tap: { id: new_heading }
+  - navigate: { route: today }
+  - pause: { secs: 0.6 }
+  - tap: { id: quick_add }
+  - input: { id: quick_capture, text: "Review the trail map" }
+  - input: { id: capture_notes, text: "Check the route before the morning briefing." }
+  - input:
+      id: capture_steps
+      text: |
+        Mark the trailhead
+        Find the meeting point
+  - pause: { secs: 0.6 }
+  - screenshot: { name: comparison-capture, timeout_secs: 30 }
+  - tap: { id: capture }
+  - pause: { secs: 0.6 }
+  - select: { id: item_list, index: 0 }
+  - pause: { secs: 0.6 }
+  - assert_text: { id: item_title, text: "Review the trail map" }
+  - nav_back: {}
+  - pause: { secs: 0.6 }
+  - tap: { id: quick_add }
+  - input: { id: quick_capture, text: "Pack the field notebook" }
+  - tap: { id: capture }
+  - pause: { secs: 0.6 }
+  - select: { id: item_list, index: 1 }
+  - pause: { secs: 0.6 }
+  - nav_back: {}
+  - pause: { secs: 0.6 }
+  - tap: { id: quick_add }
+  - input: { id: quick_capture, text: "Choose a place for dinner" }
+  - tap: { id: capture }
+  - pause: { secs: 0.6 }
+  - select: { id: item_list, index: 2 }
+  - pause: { secs: 0.6 }
+  - select: { id: item_when, index: 3 }
+  - nav_back: {}
+  - pause: { secs: 0.6 }
+  - wait_for: { id: item_list }
+  - wait_idle: {}
+  - pause: { secs: 1 }
+  - screenshot: { name: comparison-today, timeout_secs: 30 }
+  - navigate: { route: "" }
+  - pause: { secs: 0.6 }
+  - navigate: { route: upcoming }
+  - pause: { secs: 0.6 }
+  - tap: { id: quick_add }
+  - input: { id: quick_capture, text: "Meet the coastal survey team" }
+  - tap: { id: capture }
+  - pause: { secs: 0.6 }
+  - select: { id: item_list, index: 1 }
+  - pause: { secs: 0.6 }
+  - nav_back: {}
+  - pause: { secs: 0.6 }
+  - wait_for: { id: item_list }
+  - wait_idle: {}
+  - pause: { secs: 1 }
+  - screenshot: { name: comparison-upcoming, timeout_secs: 30 }
+  - select: { id: item_list, index: 1 }
+  - pause: { secs: 0.6 }
+  - assert_text: { id: item_title, text: "Meet the coastal survey team" }
+  - select: { id: item_when, index: 4 }
+  - navigate: { route: someday }
+  - pause: { secs: 0.6 }
+  - select: { id: item_list, index: 0 }
+  - pause: { secs: 0.6 }
+  - assert_text: { id: item_title, text: "Meet the coastal survey team" }
+  - navigate: { route: "" }
+  - pause: { secs: 0.6 }
+  - pause: { secs: 1 }
+  - screenshot: { name: comparison-lists, timeout_secs: 30 }
+  - navigate: { route: find }
+  - pause: { secs: 0.6 }
+  - input: { id: quick_find, text: "Coastal survey" }
+  - select: { id: item_list, index: 0 }
+  - pause: { secs: 0.6 }
+  - tap: { id: quick_add }
+  - input: { id: quick_capture, text: "Check the tide tables" }
+  - tap: { id: capture }
+  - pause: { secs: 0.6 }
+  - select: { id: item_list, index: 0 }
+  - select: { id: item_heading, index: 1 }
+  - pause: { secs: 0.6 }
+  - nav_back: {}
+  - pause: { secs: 0.6 }
+  - tap: { id: quick_add }
+  - input: { id: quick_capture, text: "Pack spare batteries" }
+  - tap: { id: capture }
+  - pause: { secs: 0.6 }
+  - select: { id: item_list, index: 0 }
+  - select: { id: item_heading, index: 1 }
+  - pause: { secs: 0.6 }
+  - nav_back: {}
+  - pause: { secs: 0.6 }
+  - screenshot: { name: comparison-project, timeout_secs: 30 }
