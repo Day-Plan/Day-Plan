@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 The App Fair Project. SPDX-License-Identifier: CC-BY-SA-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500">
+  <title>Day-Plan</title>
+  <defs>
+    <linearGradient id="cover" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#4d406e"/>
+      <stop offset=".55" stop-color="#675497"/>
+      <stop offset="1" stop-color="#8e7ac9"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fffcf3"/>
+      <stop offset="1" stop-color="#f6eedd"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1024" height="500" fill="url(#cover)"/>
+  <text x="111" y="277" fill="#fff9ed" font-family="Inter, sans-serif"
+        font-size="101" font-weight="700" letter-spacing="-5">Day-Plan</text>
+
+  <!-- A page of the planner, with a ribbon marking today's checklist. -->
+  <g transform="translate(618 84) rotate(7 132 161)">
+    <rect x="-8" y="15" width="268" height="328" rx="23" fill="#493b69" opacity=".38"/>
+    <rect x="-5" y="9" width="268" height="328" rx="22" fill="#c3b9ef"/>
+    <rect x="1" y="4" width="266" height="326" rx="20" fill="#e6deee"/>
+    <rect x="5" width="265" height="325" rx="18" fill="url(#paper)"/>
+    <path d="M34 0v325" fill="none" stroke="#dfd5df" stroke-width="2"/>
+    <path d="M188 0h34v64l-17-11-17 11z" fill="#e66f64"/>
+    <g fill="#a394be">
+      <rect x="15" y="39" width="8" height="17" rx="4"/>
+      <rect x="15" y="116" width="8" height="17" rx="4"/>
+      <rect x="15" y="193" width="8" height="17" rx="4"/>
+      <rect x="15" y="270" width="8" height="17" rx="4"/>
+    </g>
+    <rect x="60" y="54" width="68" height="11" rx="5.5" fill="#67549c"/>
+    <g stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="60" y="111" width="20" height="20" rx="5" fill="#67549c" stroke="#67549c"/>
+      <path d="m64 120 4 4 9-10" fill="none" stroke="#fff9ed" stroke-width="3"/>
+      <g fill="none" stroke="#9e90b5">
+        <rect x="60" y="167" width="20" height="20" rx="5"/>
+        <rect x="60" y="223" width="20" height="20" rx="5"/>
+      </g>
+    </g>
+    <g fill="#b7aac8">
+      <rect x="96" y="117" width="117" height="7" rx="3.5"/>
+      <rect x="96" y="173" width="95" height="7" rx="3.5"/>
+      <rect x="96" y="229" width="127" height="7" rx="3.5"/>
+    </g>
+  </g>
+</svg>

@@ -21,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: appfair/appfair-apps/.github/actions/appfair-lint@main
+      - run: python3 scripts/check-localization.py
   app:
     uses: daybrite/actions/.github/workflows/dayapp.yml@v1
     permissions:

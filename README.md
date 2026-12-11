@@ -37,21 +37,24 @@ For the device round-trip test, set `DAY_PLAN_TEST_DAV_URL`, `DAY_PLAN_TEST_DAV_
 - `src/database.rs` owns SQLite transactions and synchronization receipts.
 - `src/sync.rs` exchanges planner documents through day-sync and day-webdav.
 - `src/scene.rs`, `navigation.rs`, `editor.rs`, `organize.rs`, and `accounts.rs` connect the model to native controls.
-- `resource/locales/en/app.ftl` holds the English catalog. UI code uses generated accessors. Future translations can use the same keys.
+- `resource/locales/` holds the interface strings and sample planner entries in all 13 supported languages. The store walkthrough uses the sample entries in each locale’s `showcase.ftl`.
 
 ## App Fair distribution
 
 The base and App Fair flavors both use `org.appfair.app.SkipNotes`. The Apple listing is 6740916318. Version 1.0.0 starts at build 60, following Skip Notes build 59. The new app opens its own database. Export any needed Skip Notes data before installing the replacement.
 
-`day --flavor appfair store stage` produces Fastlane metadata for the Apple App Store, Google Play, and Mac App Store from `store/storefront.toml`. After capturing the gallery on a Mac, large iPhone, 13-inch iPad, Android phone and tablet, stage and validate the images with the listings.
+`day --flavor appfair store stage` produces Fastlane metadata for the Apple App Store, Google Play, and Mac App Store from `store/storefront.toml`. All three listings support English, Arabic, German, Spanish, French, Hindi, Indonesian, Italian, Japanese, Korean, Brazilian Portuguese, Russian, and Simplified Chinese. Release CI runs the localized walkthrough on each store device. To check and stage the gallery locally after capture, run the following commands.
 
 ```sh
+day localize check
 day screenshot index --out build/day/screenshots/gallery.json
 day --flavor appfair store screenshots build/day/screenshots/gallery.json
 day --flavor appfair store stage --screenshots build/day/screenshots/gallery.json
 ```
 
 The macOS distribution build is sandboxed with outgoing network access. The workflow builds the declared targets and runs the screenshot walkthrough. Signing, App Fair submission, and store upload are release actions.
+
+Google Play’s listing icon and feature graphic are uploaded separately in Play Console. [Artwork and upload instructions](store/google-play/README.md)
 
 ## License
 

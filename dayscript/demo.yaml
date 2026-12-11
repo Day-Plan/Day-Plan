@@ -1,11 +1,12 @@
 # Copyright © The Daybrite Project
 # SPDX-License-Identifier: CC-BY-SA-4.0
 # Synthetic planner data in an isolated walkthrough library.
+on_failure: stop
 flow:
   - wait_for: { id: nav }
   - navigate: { route: inbox }
   - tap: { id: quick_add }
-  - input: { id: quick_capture, text: "Check the morning tide tables" }
+  - input: { id: quick_capture, key: demo_tides }
   - tap: { id: capture }
   - pause: { secs: 0.6 }
   - select: { id: item_list, index: 0 }
@@ -14,7 +15,7 @@ flow:
   - select: { id: item_color, index: 1 }
   - navigate: { route: today }
   - tap: { id: quick_add }
-  - input: { id: quick_capture, text: "Choose a trail for Saturday" }
+  - input: { id: quick_capture, key: demo_trail }
   - tap: { id: capture }
   - pause: { secs: 0.6 }
   - select: { id: item_list, index: 1 }
@@ -26,37 +27,83 @@ flow:
   - pause: { secs: 0.6 }
   - select: { id: item_list, index: 0 }
   - wait_for: { id: item_title }
-  - input: { id: item_title, text: "Ideas for the coast walk" }
-  - input: { id: item_body, text: "Stop at the lighthouse, then sketch the view from the cove." }
+  - input: { id: item_title, key: demo_ideas }
+  - input: { id: item_body, key: demo_lighthouse }
   - select: { id: item_when, index: 2 }
   - select: { id: item_color, index: 3 }
   - navigate: { route: anytime }
   - tap: { id: quick_add }
-  - input: { id: quick_capture, text: "Pack the field notebook" }
+  - input: { id: quick_capture, key: demo_notebook }
   - tap: { id: capture }
   - pause: { secs: 0.6 }
   - select: { id: item_list, index: 3 }
   - wait_for: { id: item_title }
-  - assert_text: { id: item_title, text: "Pack the field notebook" }
-  - input: { id: item_body, text: "Bring the pocket notebook and colored pencils for the coastal walk." }
-  - select: { id: item_when, index: 2 }
-  - input: { id: step_input, text: "Sharpen the pencils" }
+  - assert_text: { id: item_title, key: demo_notebook }
+  - input: { id: item_body, key: demo_pencils }
+  - input: { id: step_input, key: demo_sharpen }
   - tap: { id: add_step }
-  - input: { id: tag_input, text: "weekend" }
+  - input: { id: tag_input, key: demo_weekend }
   - tap: { id: add_tag }
   - wait_idle: {}
-  - screenshot: { name: details, timeout_secs: 30 }
+  - screenshot:
+      name: details
+      timeout_secs: 30
+      title:
+        en: "Details"
+        ar: "التفاصيل"
+        de: "Details"
+        es: "Detalles"
+        fr: "Détails"
+        hi: "विवरण"
+        id: "Detail"
+        it: "Dettagli"
+        ja: "詳細"
+        ko: "세부 정보"
+        pt-BR: "Detalhes"
+        ru: "Подробности"
+        zh-CN: "详情"
+  - select: { id: item_when, index: 2 }
   - navigate: { route: today }
   - wait_for: { id: item_list }
   - wait_idle: {}
-  - screenshot: planner
+  - screenshot:
+      name: planner
+      title:
+        en: "Today"
+        ar: "اليوم"
+        de: "Heute"
+        es: "Hoy"
+        fr: "Aujourd’hui"
+        hi: "आज"
+        id: "Hari ini"
+        it: "Oggi"
+        ja: "今日"
+        ko: "오늘"
+        pt-BR: "Hoje"
+        ru: "Сегодня"
+        zh-CN: "今天"
   - navigate: { route: organize }
-  - input: { id: group_name, text: "Personal projects" }
+  - input: { id: group_name, key: demo_personal }
   - tap: { id: new_group }
-  - input: { id: list_name, text: "Coastal walks" }
+  - input: { id: list_name, key: demo_walks }
   - tap: { id: new_list }
   - wait_idle: {}
-  - screenshot: lists
+  - screenshot:
+      name: lists
+      title:
+        en: "Projects and areas"
+        ar: "المشاريع والمجالات"
+        de: "Projekte und Bereiche"
+        es: "Proyectos y áreas"
+        fr: "Projets et domaines"
+        hi: "प्रोजेक्ट और क्षेत्र"
+        id: "Proyek dan area"
+        it: "Progetti e aree"
+        ja: "プロジェクトとエリア"
+        ko: "프로젝트 및 영역"
+        pt-BR: "Projetos e áreas"
+        ru: "Проекты и области"
+        zh-CN: "项目与领域"
   - navigate: { route: servers }
   - wait_for: { id: dav_folder }
   - assert_text: { id: dav_folder, text: "Day-Plan" }

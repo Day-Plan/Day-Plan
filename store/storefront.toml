@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
 [storefront.submission-info]
 copyright = "2026 The App Fair Project"
 contact-email = "support@appfair.org"
@@ -5,32 +7,222 @@ contact-first-name = "App"
 contact-last-name = "Fair"
 contact-phone = "3107337836"
 review-notes = """
-The planner opens in Inbox and works offline without an account. Enter a task in the capture field and press Add, then enter notes and steps in its detail view. Mark the task important or add it to My Day. Use Manage lists and groups to create a list, then choose that list in the item's details. Completed and trashed items can be reopened and restored.
+Day-Plan opens in the Inbox and works offline without an account. Add a task, open its details, and enter notes or checklist steps. Set its start date to Today to see it in the Today list. Under Projects and areas, create a project, then assign the task to it in its details.
 
-Sync is optional. To try it, supply a writable HTTPS WebDAV collection, username and app password under WebDAV sync. The app creates its own day-plan-v1 folder. Use the same folder on each device. No App Fair service or review login is required to use the planner.
+To test optional sync, open WebDAV sync on two devices. On each, enter the same writable HTTPS WebDAV folder and credentials, then choose Connect and sync. The app saves its files in a day-plan-v1 subfolder.
 """
 
 [storefront.metadata]
 name = "Day-Plan"
-subtitle = "Tasks, lists and notes"
-short = "Plan your day with tasks, notes, colored lists, and optional WebDAV sync."
+subtitle = "Tasks, projects and reminders"
+short = "Plan tasks and projects offline. Sync your devices with a WebDAV folder."
 description = """
-Keep the things you want to do alongside the notes that explain them. Catch a thought in Inbox, break a task into steps, or choose a few priorities for My Day.
+Day-Plan keeps your to-do list and project notes together. Jot down a task in the Inbox when it comes to mind. When you plan your day, choose what goes in Today. Save ideas for later in Someday.
 
-• Write notes and checklists, give tasks due dates, and flag important items.
-• Keep work and personal projects in colored lists, gather lists into groups, and use tags across projects.
-• Find a note by its title, text, or tag. Browse scheduled, completed, and recently removed items.
-• Reopen a finished task or restore an item from Trash with its notes and steps.
-• On a computer, browse your lists, tasks, and details side by side. On a phone, tap through the same planner one screen at a time.
+Start dates and deadlines are separate. A report due Friday can go on Tuesday’s list, with a reminder for that afternoon. For recurring tasks, choose a fixed schedule or have the next one start after you finish. Import an iCalendar file to see appointments alongside your tasks in Today and Upcoming.
 
-Your planner is saved on your device. For sync, connect a WebDAV server you choose. Work offline and exchange your changes when you reconnect. Simultaneous edits to different fields merge, and competing text versions remain available to review.
+For a bigger project, use headings to group tasks and checklists to break them into steps. Keep reference notes in the project, too. Quick Find searches titles, notes, tags and checklist text, so a few words from a note can bring you back to it.
+
+Day-Plan saves your planner on your device and works offline without an account. To use the same planner on your phone, tablet or computer, connect each device to the same WebDAV folder. Your changes sync when the app is open and you’re back online.
 """
-keywords = ["todo", "checklist", "organizer", "tasks", "notes", "lists", "tags", "schedule", "offline", "WebDAV"]
-release-notes = "Day-Plan replaces Skip Notes with tasks, notes, checklists, and optional WebDAV sync. This version starts a new planner. Save a separate copy of any notes you need from Skip Notes before updating."
-promo = "Give each project a home, choose what matters today, and keep the details with the task."
+keywords = ["to-do", "checklist", "planner", "calendar", "notes", "tags", "schedule", "recurring", "offline", "WebDAV"]
+release-notes = "Day-Plan is now available in 13 languages. If you’re updating from Skip Notes, export any notes you want to keep before installing Day-Plan. Day-Plan stores its planner separately."
+promo = "See what’s due this week in Upcoming. Import an iCalendar file to see your appointments there too."
 privacy-url = "https://appfair.org/privacy/"
 support-url = "https://github.com/Day-Plan/Day-Plan/issues"
 marketing-url = "https://day-plan.github.io/Day-Plan/"
+
+[storefront.metadata."ar"]
+subtitle = "المهام والمشاريع والتذكيرات"
+short = "خطّط لمهامك ومشاريعك دون اتصال وزامن أجهزتك عبر مجلد WebDAV."
+description = """
+يجمع Day-Plan قائمة مهامك وملاحظات مشاريعك في مكان واحد. دوّن المهمة في «الوارد» فور أن تخطر لك. وعندما تخطّط ليومك، اختر ما ستضعه في «اليوم» واترك الأفكار المؤجلة في «يومًا ما».
+
+يمكنك تحديد تاريخ البدء والموعد النهائي كلًّا على حدة. فإذا كان تسليم تقريرك يوم الجمعة، يمكنك إدراجه في قائمة الثلاثاء وضبط تذكير لذلك المساء. للمهام المتكررة، اختر جدولًا ثابتًا أو اجعل المهمة التالية تبدأ بعد إنهاء الحالية. استورد ملف iCalendar لترى مواعيدك بجوار مهامك في «اليوم» و«القادمة».
+
+قسّم المشاريع الكبيرة بعناوين فرعية، واكتب خطوات كل مهمة في قائمة تحقق. احتفظ بملاحظاتك المرجعية داخل المشروع. يبحث «بحث سريع» في العناوين والملاحظات والوسوم ونصوص القوائم، حتى لو لم تتذكر سوى بضع كلمات.
+
+يُحفظ المخطّط على جهازك ويعمل دون اتصال أو حساب. لاستخدامه على هاتفك وجهازك اللوحي وحاسوبك، صِل كل جهاز بمجلد WebDAV نفسه. تتزامن تغييراتك عندما يكون التطبيق مفتوحًا ويعود الاتصال.
+"""
+keywords = ["مهام", "ملاحظات", "تقويم", "تذكير", "مشاريع", "تخطيط", "دون اتصال", "WebDAV"]
+release-notes = "يتوفر Day-Plan الآن بـ 13 لغة. إذا كنت تنتقل من Skip Notes، فصدّر الملاحظات التي تريد الاحتفاظ بها قبل التثبيت. يحفظ Day-Plan المخطّط بشكل منفصل."
+promo = "اطّلع على مهام الأسبوع في «القادمة». استورد ملف iCalendar لعرض مواعيدك هناك أيضًا."
+
+[storefront.metadata."de"]
+subtitle = "Aufgaben, Projekte und Termine"
+short = "Aufgaben offline planen und Geräte über einen WebDAV-Ordner synchronisieren."
+description = """
+In Day-Plan hast du deine Aufgaben und Projektnotizen an einem Ort. Schreib eine Aufgabe in den Eingang, sobald sie dir einfällt. Such dir für „Heute“ aus, was du angehen möchtest. Ideen für später sind in „Irgendwann“ gut aufgehoben.
+
+Startdatum und Frist lassen sich getrennt festlegen. Ein Bericht, der am Freitag fällig ist, kann schon auf der Liste für Dienstag stehen, mit einer Erinnerung für den Nachmittag. Wiederkehrende Aufgaben beginnen nach einem festen Zeitplan oder erst, wenn du die vorherige erledigt hast. Importiere eine iCalendar-Datei, um deine Termine neben den Aufgaben in „Heute“ und „Demnächst“ zu sehen.
+
+Gliedere größere Projekte mit Überschriften und halte einzelne Arbeitsschritte in Checklisten fest. Auch deine Notizen haben im Projekt Platz. Die Schnellsuche durchsucht Titel, Notizen, Tags und Checklisten. So reichen ein paar Wörter aus einer Notiz, um sie wiederzufinden.
+
+Day-Plan speichert deinen Planer auf dem Gerät und funktioniert offline ohne Konto. Wenn du ihn auf Handy, Tablet und Computer nutzen möchtest, verbinde alle Geräte mit demselben WebDAV-Ordner. Sobald du wieder online bist und die App geöffnet ist, werden deine Änderungen synchronisiert.
+"""
+keywords = ["Aufgaben", "Checkliste", "Planer", "Kalender", "Notizen", "Tags", "Erinnerung", "offline", "WebDAV"]
+release-notes = "Day-Plan ist jetzt in 13 Sprachen verfügbar. Wenn du von Skip Notes wechselst, exportiere vor der Installation alle Notizen, die du behalten möchtest. Day-Plan speichert seinen Planer separat."
+promo = "Unter „Demnächst“ siehst du, was diese Woche ansteht. Importiere eine iCalendar-Datei, um dort auch deine Termine zu sehen."
+
+[storefront.metadata."es"]
+subtitle = "Tareas, proyectos y avisos"
+short = "Organiza tareas sin conexión y sincroniza tus dispositivos mediante WebDAV."
+description = """
+Day-Plan reúne tu lista de tareas y las notas de tus proyectos. Cuando se te ocurra algo, anótalo en la Bandeja de entrada. Al planificar el día, elige qué vas a hacer en Hoy y guarda en Algún día las ideas que pueden esperar.
+
+La fecha de inicio y la fecha límite se eligen por separado. Si tienes que entregar un informe el viernes, puedes ponerlo en la lista del martes y pedir un recordatorio para esa tarde. Las tareas recurrentes pueden seguir un calendario fijo o repetirse al completar la anterior. Importa un archivo iCalendar para ver tus citas junto a las tareas en Hoy y Próximamente.
+
+Divide los proyectos grandes con encabezados y usa listas de verificación para los pasos de cada tarea. Guarda también las notas de consulta en el proyecto. La Búsqueda rápida busca en títulos, notas, etiquetas y listas de verificación, así que bastan unas palabras para volver a encontrar una nota.
+
+Day-Plan guarda el planificador en el dispositivo. Funciona sin conexión y sin crear una cuenta. Para usarlo en el teléfono, la tableta y el ordenador, conecta cada dispositivo a la misma carpeta WebDAV. Los cambios se sincronizan cuando recuperas la conexión y la aplicación está abierta.
+"""
+keywords = ["tareas", "lista", "agenda", "calendario", "notas", "etiquetas", "recordatorio", "sin conexión", "WebDAV"]
+release-notes = "Day-Plan ya está disponible en 13 idiomas. Si vienes de Skip Notes, exporta antes de la instalación las notas que quieras conservar. Day-Plan guarda su planificador por separado."
+promo = "Consulta en Próximamente las tareas que vencen esta semana. Importa un archivo iCalendar para ver también tus citas."
+
+[storefront.metadata."fr"]
+subtitle = "Tâches, projets et rappels"
+short = "Planifiez vos tâches hors ligne et synchronisez vos appareils via WebDAV."
+description = """
+Day-Plan réunit vos tâches et vos notes de projet. Une idée vous vient ? Notez-la dans la Boîte de réception. Au moment de préparer votre journée, choisissez les tâches à placer dans Aujourd’hui. Gardez celles qui peuvent attendre dans Un jour.
+
+La date de début et l’échéance sont indépendantes. Un rapport à rendre vendredi peut figurer sur votre liste dès mardi, avec un rappel dans l’après-midi. Une tâche récurrente peut suivre un calendrier fixe ou se répéter une fois la précédente terminée. Importez un fichier iCalendar pour retrouver vos rendez-vous à côté de vos tâches dans Aujourd’hui et À venir.
+
+Pour un projet plus important, regroupez les tâches par rubrique et détaillez leurs étapes dans des listes de contrôle. Gardez aussi vos notes de référence dans le projet. La Recherche rapide parcourt les titres, les notes, les étiquettes et les listes de contrôle. Quelques mots suffisent pour retrouver une note.
+
+Votre planning est enregistré sur l’appareil. Day-Plan fonctionne hors ligne, sans compte. Pour retrouver le même planning sur votre téléphone, votre tablette ou votre ordinateur, connectez chaque appareil au même dossier WebDAV. Les changements se synchronisent lorsque l’application est ouverte et que la connexion est rétablie.
+"""
+keywords = ["tâches", "liste", "agenda", "calendrier", "notes", "rappels", "projets", "hors ligne", "WebDAV"]
+release-notes = "Day-Plan est disponible en 13 langues. Si vous utilisiez Skip Notes, exportez les notes à conserver avant d’installer Day-Plan. Le planning est enregistré séparément."
+promo = "Consultez vos échéances de la semaine dans À venir. Importez un fichier iCalendar pour y voir aussi vos rendez-vous."
+
+[storefront.metadata."hi"]
+subtitle = "काम, प्रोजेक्ट और रिमाइंडर"
+short = "काम की योजना ऑफ़लाइन बनाएँ। डिवाइस को एक WebDAV फ़ोल्डर से सिंक करें।"
+description = """
+Day-Plan में आपकी काम की सूची और प्रोजेक्ट के नोट्स एक साथ रहते हैं। कोई काम याद आए तो उसे इनबॉक्स में लिख लें। दिन की योजना बनाते समय तय करें कि क्या ‘आज’ की सूची में रखना है। बाकी विचार ‘किसी दिन’ के लिए रख सकते हैं।
+
+काम शुरू करने की तारीख और उसकी समय सीमा अलग-अलग तय की जा सकती हैं। अगर रिपोर्ट शुक्रवार को देनी है, तो उसे मंगलवार की सूची में रखें और उस दोपहर के लिए रिमाइंडर लगा लें। दोहराए जाने वाले काम तय समय पर या पिछला काम पूरा होने के बाद शुरू हो सकते हैं। iCalendar फ़ाइल आयात करने पर आपके अपॉइंटमेंट भी ‘आज’ और ‘आगामी’ में कामों के साथ दिखेंगे।
+
+बड़े प्रोजेक्ट को अनुभागों में बाँटें और किसी काम के छोटे चरण चेकलिस्ट में लिखें। ज़रूरी नोट्स भी उसी प्रोजेक्ट में रखें। त्वरित खोज शीर्षक, नोट्स, टैग और चेकलिस्ट में ढूँढती है। नोट के कुछ शब्द याद हों तो भी उसे फिर से पा सकते हैं।
+
+प्लानर आपके डिवाइस पर सहेजा जाता है। Day-Plan बिना खाते के ऑफ़लाइन भी काम करता है। फ़ोन, टैबलेट और कंप्यूटर पर एक ही प्लानर इस्तेमाल करने के लिए सभी को एक ही WebDAV फ़ोल्डर से जोड़ें। जब ऐप खुला हो और कनेक्शन फिर मिल जाए, तो बदलाव सिंक हो जाते हैं।
+"""
+keywords = ["काम", "प्लानर", "कैलेंडर", "नोट्स", "ऑफ़लाइन", "WebDAV"]
+release-notes = "Day-Plan अब 13 भाषाओं में उपलब्ध है। अगर आप Skip Notes से आ रहे हैं, तो Day-Plan इंस्टॉल करने से पहले अपने ज़रूरी नोट्स निर्यात कर लें। Day-Plan अपना प्लानर अलग सहेजता है।"
+promo = "‘आगामी’ में देखें कि इस हफ़्ते कौन से काम पूरे करने हैं। अपने अपॉइंटमेंट भी देखने के लिए iCalendar फ़ाइल आयात करें।"
+
+[storefront.metadata."id"]
+subtitle = "Tugas, proyek, dan pengingat"
+short = "Rencanakan tugas secara luring dan sinkronkan perangkat lewat folder WebDAV."
+description = """
+Day-Plan menyimpan daftar tugas dan catatan proyek di satu tempat. Saat teringat sesuatu, catat di Kotak masuk. Pilih tugas yang akan dikerjakan Hari ini. Simpan ide yang belum ingin dikerjakan di Suatu hari.
+
+Tanggal mulai dan tenggat bisa diatur terpisah. Laporan yang harus selesai Jumat bisa masuk daftar Selasa, dengan pengingat pada sore hari. Tugas berulang bisa mengikuti jadwal tetap atau dimulai setelah tugas sebelumnya selesai. Impor berkas iCalendar agar janji temu muncul di samping tugas dalam daftar Hari ini dan Mendatang.
+
+Untuk proyek besar, kelompokkan tugas ke dalam beberapa bagian dan tulis langkah-langkahnya di daftar periksa. Simpan juga catatan rujukan di dalam proyek. Pencarian cepat menelusuri judul, catatan, tag, dan isi daftar periksa. Beberapa kata yang Anda ingat sudah cukup untuk menemukan catatan.
+
+Day-Plan menyimpan data di perangkat dan bisa digunakan tanpa internet maupun akun. Untuk memakai perencana yang sama di ponsel, tablet, dan komputer, hubungkan setiap perangkat ke folder WebDAV yang sama. Perubahan akan disinkronkan saat aplikasi terbuka dan koneksi tersedia kembali.
+"""
+keywords = ["tugas", "daftar periksa", "agenda", "kalender", "catatan", "pengingat", "luring", "WebDAV"]
+release-notes = "Day-Plan kini tersedia dalam 13 bahasa. Jika Anda beralih dari Skip Notes, ekspor catatan yang ingin disimpan sebelum memasang Day-Plan. Data perencana disimpan secara terpisah."
+promo = "Lihat tugas yang jatuh tempo minggu ini di Mendatang. Impor berkas iCalendar untuk melihat janji temu di sana juga."
+
+[storefront.metadata."it"]
+subtitle = "Attività, progetti e scadenze"
+short = "Organizza le attività offline e sincronizza i dispositivi via WebDAV."
+description = """
+Day-Plan tiene insieme le cose da fare e le note dei progetti. Quando ti viene in mente qualcosa, annotalo in In entrata. Al momento di organizzare la giornata, scegli le attività da mettere in Oggi. Conserva in Prima o poi le idee che possono aspettare.
+
+Puoi scegliere separatamente la data di inizio e la scadenza. Una relazione da consegnare venerdì può comparire nella lista di martedì, con un promemoria per il pomeriggio. Le attività ricorrenti possono seguire un calendario fisso o ripartire dopo il completamento della precedente. Importa un file iCalendar per vedere gli appuntamenti accanto alle attività in Oggi e In programma.
+
+Per i progetti più grandi, raggruppa le attività in sezioni e usa le liste di controllo per i singoli passaggi. Nel progetto puoi tenere anche le note di riferimento. La Ricerca rapida cerca nei titoli, nelle note, nei tag e nelle liste di controllo: bastano poche parole per ritrovare una nota.
+
+Day-Plan salva l’agenda sul dispositivo e funziona offline, senza un account. Per usare la stessa agenda su telefono, tablet e computer, collega ogni dispositivo alla stessa cartella WebDAV. Le modifiche si sincronizzano quando l’app è aperta e la connessione torna disponibile.
+"""
+keywords = ["attività", "lista", "agenda", "calendario", "note", "promemoria", "progetti", "offline", "WebDAV"]
+release-notes = "Day-Plan è disponibile in 13 lingue. Se usi Skip Notes, esporta le note che vuoi conservare prima di installare Day-Plan. L’agenda viene salvata separatamente."
+promo = "Controlla le scadenze della settimana in In programma. Importa un file iCalendar per vedere anche gli appuntamenti."
+
+[storefront.metadata."ja"]
+subtitle = "タスク・プロジェクト・リマインダー"
+short = "タスクとプロジェクトをオフラインで管理。WebDAV フォルダを使えば端末間で同期できます。"
+description = """
+Day-Plan は、やることリストとプロジェクトのメモをまとめておけるプランナーです。思いついたタスクは、まず「受信箱」に書き留めましょう。一日の予定を立てるときに「今日」に入れるものを選び、今すぐ取りかからないアイデアは「いつか」に残しておけます。
+
+開始日と期限は別々に設定できます。金曜日に提出するレポートを火曜日のリストに入れ、その日の午後にリマインダーを設定することもできます。繰り返しのタスクは、一定の間隔で、あるいは前のタスクを終えてから作成されます。iCalendar ファイルを読み込むと、「今日」と「今後の予定」にカレンダーの予定も表示されます。
+
+大きなプロジェクトでは、見出しでタスクを分け、作業の手順をチェックリストにまとめられます。参考になるメモも同じプロジェクトに保存できます。クイック検索ではタイトル、メモ、タグ、チェックリストの本文が検索対象になるので、覚えている言葉からメモを探せます。
+
+データは端末に保存され、アカウント登録もインターネット接続も不要です。スマートフォン、タブレット、パソコンで同じプランナーを使うには、それぞれを同じ WebDAV フォルダに接続してください。オンラインに戻り、アプリが開いているときに変更内容が同期されます。
+"""
+keywords = ["やること", "チェックリスト", "カレンダー", "リマインダー", "オフライン", "WebDAV"]
+release-notes = "Day-Plan が13言語に対応しました。Skip Notes から移行する場合は、Day-Plan のインストール前に必要なメモを書き出してください。プランナーのデータは別に保存されます。"
+promo = "今週が期限のタスクは「今後の予定」で確認できます。iCalendar ファイルを読み込めば、カレンダーの予定も一緒に表示されます。"
+
+[storefront.metadata."ko"]
+subtitle = "작업, 프로젝트, 미리 알림"
+short = "오프라인에서 할 일을 정리하고 WebDAV 폴더로 여러 기기를 동기화하세요."
+description = """
+Day-Plan은 할 일 목록과 프로젝트 메모를 한곳에 모아 줍니다. 할 일이 떠오르면 수신함에 적어 두세요. 하루를 계획할 때는 ‘오늘’에 넣을 작업을 고르고, 나중에 해 보고 싶은 일은 ‘언젠가’에 남겨 둘 수 있습니다.
+
+시작일과 마감일은 따로 정할 수 있습니다. 금요일에 제출할 보고서를 화요일 목록에 넣고 그날 오후에 미리 알림을 받아 보세요. 반복 작업은 정해진 일정에 따라 만들거나 앞선 작업이 끝난 뒤에 시작하도록 설정할 수 있습니다. iCalendar 파일을 가져오면 ‘오늘’과 ‘예정’에서 작업과 약속을 함께 볼 수 있습니다.
+
+큰 프로젝트는 소제목으로 작업을 묶고 체크리스트로 단계를 나눠 보세요. 참고할 메모도 같은 프로젝트에 저장할 수 있습니다. 빠른 찾기는 제목, 메모, 태그, 체크리스트 내용을 검색하므로 기억나는 단어 몇 개만으로 메모를 다시 찾을 수 있습니다.
+
+플래너는 기기에 저장되며 계정 없이 오프라인에서 사용할 수 있습니다. 휴대전화, 태블릿, 컴퓨터에서 같은 플래너를 쓰려면 각 기기를 같은 WebDAV 폴더에 연결하세요. 다시 온라인 상태가 되면 앱이 열려 있는 동안 변경 사항이 동기화됩니다.
+"""
+keywords = ["할 일 목록", "체크리스트", "일정 관리", "미리 알림", "프로젝트", "오프라인", "WebDAV"]
+release-notes = "이제 Day-Plan을 13개 언어로 사용할 수 있습니다. Skip Notes에서 옮기는 경우 Day-Plan을 설치하기 전에 보관할 메모를 내보내세요. 플래너 데이터는 별도로 저장됩니다."
+promo = "이번 주에 마감되는 작업을 ‘예정’에서 확인하세요. iCalendar 파일을 가져오면 약속도 함께 볼 수 있습니다."
+
+[storefront.metadata."pt-BR"]
+subtitle = "Tarefas, projetos e lembretes"
+short = "Planeje tarefas offline e sincronize seus dispositivos com uma pasta WebDAV."
+description = """
+O Day-Plan reúne sua lista de tarefas e suas notas de projeto. Quando lembrar de algo, anote na Caixa de entrada. Ao planejar o dia, escolha o que vai para Hoje. Guarde em Algum dia as ideias que podem esperar.
+
+A data de início e o prazo são independentes. Um relatório com entrega na sexta pode entrar na lista de terça, com um lembrete para aquela tarde. As tarefas recorrentes podem seguir um cronograma fixo ou recomeçar depois que você concluir a anterior. Importe um arquivo iCalendar para ver seus compromissos junto das tarefas em Hoje e Em breve.
+
+Em projetos maiores, agrupe as tarefas em seções e divida o trabalho em etapas com listas de verificação. Guarde também suas notas de referência no projeto. A Busca rápida procura em títulos, notas, etiquetas e listas de verificação. Basta lembrar algumas palavras para encontrar uma nota.
+
+O planejador fica salvo no dispositivo e funciona offline, sem conta. Para usá-lo no celular, no tablet e no computador, conecte cada dispositivo à mesma pasta WebDAV. Suas alterações são sincronizadas quando a conexão volta e o app está aberto.
+"""
+keywords = ["tarefas", "lista", "agenda", "calendário", "notas", "lembretes", "projetos", "offline", "WebDAV"]
+release-notes = "O Day-Plan agora está disponível em 13 idiomas. Se você usa o Skip Notes, exporte as notas que deseja manter antes de instalar o Day-Plan. Os dados do planejador são salvos separadamente."
+promo = "Consulte as tarefas da semana na lista Em breve. Importe um arquivo iCalendar para ver seus compromissos por lá também."
+
+[storefront.metadata."ru"]
+subtitle = "Задачи, проекты и напоминания"
+short = "Планируйте дела без интернета. Для синхронизации подключите папку WebDAV."
+description = """
+В Day-Plan список дел и заметки по проектам хранятся вместе. Вспомнили о задаче — запишите её во «Входящие». Когда будете планировать день, выберите дела для списка «Сегодня». Идеи, к которым хочется вернуться позже, оставьте в списке «Когда-нибудь».
+
+Дату начала и срок можно задать отдельно. Если отчёт нужно сдать в пятницу, добавьте его в список на вторник и поставьте напоминание на вторую половину дня. Повторяющиеся задачи можно создавать по расписанию или после завершения предыдущей. Импортируйте файл iCalendar, чтобы видеть встречи рядом с задачами в списках «Сегодня» и «Предстоящие».
+
+В больших проектах удобно распределять задачи по разделам, а шаги каждой задачи записывать в чек-лист. Здесь же можно хранить справочные заметки. Быстрый поиск проверяет названия, заметки, теги и пункты чек-листов. Так можно найти заметку, даже если вы помните лишь несколько слов.
+
+Планировщик хранится на устройстве и работает без интернета и регистрации. Чтобы пользоваться им на телефоне, планшете и компьютере, подключите каждое устройство к одной и той же папке WebDAV. Изменения синхронизируются, когда есть соединение и приложение открыто.
+"""
+keywords = ["задачи", "чек-лист", "календарь", "заметки", "офлайн", "WebDAV"]
+release-notes = "Теперь Day-Plan доступен на 13 языках. Если вы переходите со Skip Notes, экспортируйте нужные заметки перед установкой Day-Plan. Данные планировщика хранятся отдельно."
+promo = "В списке «Предстоящие» видны сроки на эту неделю. Импортируйте файл iCalendar, чтобы там же появились ваши встречи."
+
+[storefront.metadata."zh-CN"]
+subtitle = "任务、项目与提醒"
+short = "离线安排任务和项目，通过 WebDAV 文件夹在多台设备间同步。"
+description = """
+Day-Plan 把待办事项和项目笔记放在一起。想到一件事，先记进“收件箱”。安排一天的工作时，把要做的事放进“今天”，暂时不急的想法可以留在“将来某天”。
+
+开始日期和截止日期可以分别设置。例如，一份周五要交的报告，可以排到周二的清单里，再为当天下午设个提醒。重复任务可以按固定周期生成，也可以在上一次任务完成后再开始。导入 iCalendar 文件，就能在“今天”和“即将到来”里同时看到约会和任务。
+
+大项目可以用分组标题整理任务，再用核对清单列出每个步骤。参考笔记也可以放进同一个项目。快速查找会搜索标题、笔记、标签和清单内容，记得笔记里的几个字就能找到它。
+
+计划本保存在设备上，无须注册账户，离线也能使用。要在手机、平板和电脑上使用同一本计划本，只需让每台设备连接同一个 WebDAV 文件夹。重新联网后，打开应用即可同步更改。
+"""
+keywords = ["待办事项", "核对清单", "日程安排", "项目笔记", "事项提醒", "离线使用", "WebDAV"]
+release-notes = "Day-Plan 现已支持 13 种语言。如果你正在从 Skip Notes 迁移，请先导出要保留的笔记，再安装 Day-Plan。计划本的数据单独保存。"
+promo = "在“即将到来”中查看本周到期的任务。导入 iCalendar 文件后，还可以同时查看约会。"
 
 [storefront.ios-uikit.apple-app-store.submission-info]
 apple-category = "PRODUCTIVITY"

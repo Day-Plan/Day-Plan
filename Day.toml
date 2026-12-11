@@ -15,6 +15,9 @@ targets = ["macos-appkit", "ios-uikit", "android-material", "linux-gtk", "linux-
 [web]
 cross-origin-isolation = true
 
+[android]
+resource-overlays = ["platform/android/res"]
+
 # The window's size and minimum size in points, for every platform with resizable windows.
 [window]
 width = 1220

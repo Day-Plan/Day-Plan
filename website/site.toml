@@ -1,5 +1,5 @@
 host = "https://day-plan.github.io/Day-Plan"
-locales = ["en"]
+locales = ["en", "ar", "de", "es", "fr", "hi", "id", "it", "ja", "ko", "pt-BR", "ru", "zh-CN"]
 accent-color = "#67549C"
 default-platform = "ios"
 [theme]
