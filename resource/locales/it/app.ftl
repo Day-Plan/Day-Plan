@@ -121,6 +121,7 @@ daily = Ogni giorno
 weekly = Ogni settimana
 monthly = Ogni mese
 yearly = Ogni anno
+clear_search = Cancella ricerca
 quick_find = Ricerca rapida
 search_library = Cerca tra titoli, note, progetti, tag e liste di controllo
 project_notes = Note del progetto

@@ -121,6 +121,7 @@ daily = हर दिन
 weekly = हर हफ़्ते
 monthly = हर महीने
 yearly = हर साल
+clear_search = खोज साफ़ करें
 quick_find = त्वरित खोज
 search_library = शीर्षक, नोट्स, प्रोजेक्ट, टैग और चेकलिस्ट में खोजें
 project_notes = प्रोजेक्ट नोट्स

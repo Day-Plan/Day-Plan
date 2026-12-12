@@ -121,6 +121,7 @@ daily = Harian
 weekly = Mingguan
 monthly = Bulanan
 yearly = Tahunan
+clear_search = Hapus pencarian
 quick_find = Pencarian cepat
 search_library = Cari judul, catatan, proyek, tag, dan daftar periksa
 project_notes = Catatan proyek

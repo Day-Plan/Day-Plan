@@ -121,6 +121,7 @@ daily = 每天
 weekly = 每周
 monthly = 每月
 yearly = 每年
+clear_search = 清除搜索内容
 quick_find = 快速查找
 search_library = 搜索标题、笔记、项目、标签和核对清单
 project_notes = 项目笔记

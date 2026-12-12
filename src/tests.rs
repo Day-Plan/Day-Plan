@@ -32,6 +32,32 @@ fn database() -> Database {
 }
 
 #[test]
+fn inline_search_finds_checklist_text_outside_the_current_list_then_restores_its_filter() {
+    let db = database();
+    let inbox = db
+        .create(
+            Kind::Task,
+            &[field("title", "Read minutes"), field("tag:desk", "1")],
+        )
+        .expect("create inbox fixture");
+    let (other, _) = db
+        .capture(
+            Kind::Task,
+            &[field("title", "Make repairs"), field("day", "someday")],
+            "Replace gasket",
+        )
+        .expect("create someday fixture");
+    let scene = crate::scene::Scene::open(db).expect("open search fixture");
+    scene.tag_filter.set("tag:desk".into());
+    scene.query.set("  GASKET  ".into());
+    assert_eq!(scene.visible(), vec![other]);
+    assert_eq!(scene.scope.get().as_deref(), Some("inbox"));
+    scene.query.set(String::new());
+    assert_eq!(scene.visible(), vec![inbox]);
+    assert_eq!(scene.tag_filter.get(), "tag:desk");
+}
+
+#[test]
 fn concurrent_fields_reopen_and_late_replays() {
     let base = task();
     let mut a = base.clone();

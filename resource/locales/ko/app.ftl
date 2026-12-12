@@ -121,6 +121,7 @@ daily = 매일
 weekly = 매주
 monthly = 매월
 yearly = 매년
+clear_search = 검색어 지우기
 quick_find = 빠른 찾기
 search_library = 제목, 메모, 프로젝트, 태그, 체크리스트 검색
 project_notes = 프로젝트 메모

@@ -121,6 +121,7 @@ daily = 毎日
 weekly = 毎週
 monthly = 毎月
 yearly = 毎年
+clear_search = 検索をクリア
 quick_find = クイック検索
 search_library = タイトル、メモ、プロジェクト、タグ、チェックリストを検索
 project_notes = プロジェクトのメモ

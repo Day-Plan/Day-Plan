@@ -253,7 +253,7 @@ impl Scene {
             self.query.set(String::new());
             if matches!(
                 scope.as_str(),
-                "trash" | "logbook" | "organize" | "servers" | "find" | "settings" | "calendars"
+                "trash" | "logbook" | "organize" | "servers" | "settings" | "calendars"
             ) || scope.is_empty()
             {
                 self.scope.set(Some("inbox".into()));
@@ -262,11 +262,27 @@ impl Scene {
         }
         None
     }
+    pub fn list_scope(self) -> String {
+        if self.query.with(|q| q.trim().is_empty()) {
+            self.scope.get().unwrap_or_default()
+        } else {
+            "find".into()
+        }
+    }
+
+    pub fn can_capture(self) -> bool {
+        !matches!(self.list_scope().as_str(), "logbook" | "trash" | "find")
+    }
+
     pub fn visible(self) -> Vec<Document> {
-        let scope = self.scope.get().unwrap_or_default();
+        let scope = self.list_scope();
         let query = self.query.get().trim().to_lowercase();
         let today = self.today.get();
-        let filter = self.tag_filter.get();
+        let filter = if scope == "find" {
+            String::new()
+        } else {
+            self.tag_filter.get()
+        };
         let order = format!("order:{scope}");
         self.library.with(|l| {
             let mut matching_parents = std::collections::BTreeSet::new();

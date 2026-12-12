@@ -141,12 +141,7 @@ pub fn root() -> impl Piece {
                     vec![
                         menu_item(res::str::find())
                             .shortcut(Shortcut::primary("f"))
-                            .action(move || {
-                                sc.query.set(String::new());
-                                sc.selected.set(None);
-                                sc.scope.set(Some("find".into()));
-                                day::focus_search();
-                            }),
+                            .action(move || navigation::focus_find(sc)),
                         menu_role(MenuRole::Cut),
                         menu_role(MenuRole::Copy),
                         menu_role(MenuRole::Paste),

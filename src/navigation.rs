@@ -65,7 +65,7 @@ fn smart(key: &str) -> (LocalizedText, VectorName, Color) {
     }
 }
 fn scope_title(sc: Scene) -> String {
-    let key = sc.scope.get().unwrap_or_default();
+    let key = sc.list_scope();
     if let Some(tag) = key.strip_prefix("tag:") {
         return tag.into();
     }
@@ -108,6 +108,39 @@ struct PlannerRow {
     color: String,
 }
 
+fn planner_search(sc: Scene) -> impl Piece {
+    let field = search_field(sc.query)
+        .placeholder(res::str::quick_find())
+        .a11y(|a| {
+            a.label(res::str::quick_find())
+                .hint(res::str::search_library())
+        })
+        .id(day::id!(quick_find));
+    // Day's Android search input supplies the search action on the keyboard,
+    // while the standalone field leaves its magnifier and clear action to the app.
+    #[cfg(feature = "material")]
+    let field = row((
+        vector(res::vectors::search)
+            .template()
+            .frame(19.0, 19.0)
+            .decorative(),
+        field.grow(Dimension::Width),
+        when(
+            move || sc.query.with(|q| !q.is_empty()),
+            move || {
+                button(res::str::clear_search())
+                    .icon(Symbol::Close)
+                    .icon_only()
+                    .plain()
+                    .id(day::id!(clear_search))
+                    .action(move || sc.query.set(String::new()))
+            },
+        ),
+    ))
+    .spacing(Space::S);
+    field.padding(Space::M)
+}
+
 fn middle(sc: Scene) -> impl Piece {
     let visible = day::reactive::Memo::new(move || sc.visible());
     let draft = Signal::new(String::new());
@@ -144,15 +177,9 @@ fn middle(sc: Scene) -> impl Piece {
         }
     };
     let capture = move || save(Kind::Task);
-    let can_capture = move || {
-        !matches!(
-            sc.scope.get().as_deref(),
-            Some("logbook" | "trash" | "find")
-        )
-    };
     let events = crate::calendar::visible_events(sc);
     let displayed = day::reactive::Memo::new(move || {
-        let scope = sc.scope.get().unwrap_or_default();
+        let scope = sc.list_scope();
         let today = sc.today.get();
         let mut rows = visible.with(|docs| {
             sc.library.with(|library| {
@@ -230,9 +257,9 @@ fn middle(sc: Scene) -> impl Piece {
     .grow(Dimension::Both);
     column((
         row((
-            vector(move || smart(sc.scope.get().as_deref().unwrap_or("inbox")).1)
+            vector(move || smart(&sc.list_scope()).1)
                 .template()
-                .tint(move || smart(sc.scope.get().as_deref().unwrap_or("inbox")).2)
+                .tint(move || smart(&sc.list_scope()).2)
                 .frame(27.0, 27.0)
                 .decorative(),
             label(move || scope_title(sc))
@@ -241,11 +268,7 @@ fn middle(sc: Scene) -> impl Piece {
                 .a11y(|a| a.role(Role::Heading(1))),
             spacer(),
             when(
-                move || {
-                    sc.scope
-                        .get()
-                        .is_some_and(|key| crate::model::valid_id(&key))
-                },
+                move || crate::model::valid_id(&sc.list_scope()),
                 move || {
                     button(res::str::details())
                         .icon(Symbol::More)
@@ -294,21 +317,11 @@ fn middle(sc: Scene) -> impl Piece {
             .padding(Space::L)
         })
         .half_sheet(),
-        when(
-            move || sc.scope.get().as_deref() == Some("find"),
-            move || {
-                text_field(sc.query)
-                    .placeholder(res::str::search_library())
-                    .id(day::id!(quick_find))
-                    .padding(Space::M)
-            },
-        ),
+        planner_search(sc),
         when(
             move || {
                 sc.library.with(|l| {
-                    sc.scope
-                        .get()
-                        .and_then(|id| l.get(&id))
+                    l.get(&sc.list_scope())
                         .is_some_and(|p| p.kind == Kind::List && !p.get("body").is_empty())
                 })
             },
@@ -328,8 +341,10 @@ fn middle(sc: Scene) -> impl Piece {
         ),
         when(
             move || {
-                sc.library
-                    .with(|l| l.values().any(|d| !d.flag("trash") && !d.tags().is_empty()))
+                sc.list_scope() != "find"
+                    && sc
+                        .library
+                        .with(|l| l.values().any(|d| !d.flag("trash") && !d.tags().is_empty()))
             },
             move || {
                 let options = move || {
@@ -354,7 +369,7 @@ fn middle(sc: Scene) -> impl Piece {
         crate::calendar::agenda(sc, events),
         rows,
         when(
-            move || can_capture() && !composing.get(),
+            move || sc.can_capture() && !composing.get(),
             move || {
                 row((
                     spacer(),
@@ -391,10 +406,6 @@ fn middle(sc: Scene) -> impl Piece {
                 menu_item(res::str::sync_now())
                     .enabled(move || sc.account.with(Option::is_some) && !sc.busy.get())
                     .action(move || crate::accounts::sync(sc)),
-                menu_item(res::str::quick_find()).action(move || {
-                    sc.selected.set(None);
-                    navigate("find");
-                }),
             ],
         )
         .icon(Symbol::More),
@@ -406,12 +417,6 @@ fn item_rows(
     displayed: day::reactive::Memo<Vec<PlannerRow>>,
     grouped: bool,
 ) -> impl Piece {
-    let can_capture = move || {
-        !matches!(
-            sc.scope.get().as_deref(),
-            Some("logbook" | "trash" | "find")
-        )
-    };
     let rows = list(
         items(move || displayed.get(), |d: &PlannerRow| d.id.clone()),
         move |slot| {
@@ -612,6 +617,7 @@ fn item_rows(
                         && !p.flag("trash")
                 })
             }) {
+                sc.query.set(String::new());
                 navigate(&id);
             } else {
                 sc.selected.set(Some(id));
@@ -644,26 +650,20 @@ fn item_rows(
         })
         .empty(move || {
             column((
-                vector(move || smart(sc.scope.get().as_deref().unwrap_or_default()).1)
+                vector(move || smart(&sc.list_scope()).1)
                     .template()
                     .tint(color("iris"))
                     .frame(38.0, 38.0)
                     .decorative(),
-                label(move || {
-                    if !sc.query.get().is_empty() {
-                        res::str::empty_search()
-                    } else {
-                        match sc.scope.get().as_deref() {
-                            Some("today") => res::str::empty_today(),
-                            Some("inbox") => res::str::empty_inbox(),
-                            _ => res::str::empty_list(),
-                        }
-                    }
-                    .format()
+                label(move || match sc.list_scope().as_str() {
+                    "find" => res::str::empty_search(),
+                    "today" => res::str::empty_today(),
+                    "inbox" => res::str::empty_inbox(),
+                    _ => res::str::empty_list(),
                 })
                 .font(Font::Headline),
                 when(
-                    move || can_capture() && sc.query.get().is_empty(),
+                    move || sc.can_capture(),
                     move || {
                         label(move || {
                             if sc.scope.get().as_deref() == Some("today") {
@@ -684,6 +684,68 @@ fn item_rows(
         .id(day::id!(item_list))
         .grow(Dimension::Both)
 }
+
+fn is_planner_list(scope: Option<&str>) -> bool {
+    !matches!(
+        scope,
+        None | Some("organize" | "servers" | "settings" | "calendars")
+    )
+}
+
+pub fn focus_find(sc: Scene) {
+    sc.selected.set(None);
+    if !is_planner_list(sc.scope.get_untracked().as_deref()) {
+        navigate("inbox");
+    }
+    // A compact host retains the list even while its native view is detached.
+    // Focus the field once it is on screen, unless the user has moved elsewhere.
+    let target = sc.scope.get_untracked();
+    let deadline = day::frame::now_secs() + 2.0;
+    day::frame::subscribe(move |_| {
+        use std::ops::ControlFlow;
+        if sc.scope.get_untracked() != target || day::frame::now_secs() >= deadline {
+            return ControlFlow::Break(());
+        }
+        day_core::with_tree(|tree| {
+            let Some(field) = tree.find_by_id(day::id!(quick_find).as_str()) else {
+                return ControlFlow::Continue(());
+            };
+            if !tree.ui_idle()
+                || tree
+                    .read_native(field)
+                    .is_some_and(|s| s.visible == Some(false))
+            {
+                return ControlFlow::Continue(());
+            }
+            tree.focus_node(field, true);
+            ControlFlow::Break(())
+        })
+    })
+    .in_scope();
+}
+
+// The Home Screen shortcut and dayplan://find focus the list's search bar.
+fn install_find_shortcut(sc: Scene) {
+    let find = move |route: &str| {
+        if route != Smart::Find.key() {
+            return false;
+        }
+        focus_find(sc);
+        true
+    };
+    let token = day_core::register_nav_fallback(day_core::NavController {
+        push: Box::new(find),
+        enter: Box::new(find),
+        pop: Box::new(|_| false),
+        current: Box::new(String::new),
+        segments: Box::new(Vec::new),
+        depth: 0,
+        layer: Box::new(|| 0),
+        active: Box::new(|| true),
+    });
+    sc.owner.on_cleanup(move || day_core::unregister_nav(token));
+}
+
 #[derive(Clone, Copy)]
 struct Selection(Scene);
 impl Binding<Option<String>> for Selection {
@@ -703,6 +765,7 @@ impl Binding<Option<String>> for Selection {
     }
 }
 pub fn shell(sc: Scene, prefs: day_piece_settings::Prefs) -> impl Piece {
+    install_find_shortcut(sc);
     let smart_row = move |route: Smart| {
         let k = route.key();
         let (title, icon, tint) = smart(&k);
@@ -730,12 +793,7 @@ pub fn shell(sc: Scene, prefs: day_piece_settings::Prefs) -> impl Piece {
         .content_list(
             ContentList::new(move || middle(sc))
                 .width(370.0)
-                .only_for(|k: &Option<String>| {
-                    !matches!(
-                        k.as_deref(),
-                        Some("organize" | "servers" | "settings" | "calendars")
-                    )
-                })
+                .only_for(|k: &Option<String>| is_planner_list(k.as_deref()))
                 .detail_for(sc.selected)
                 .detail_title(move || {
                     sc.library.with(|l| {
@@ -749,7 +807,6 @@ pub fn shell(sc: Scene, prefs: day_piece_settings::Prefs) -> impl Piece {
         .section(
             res::str::workspace(),
             (
-                smart_row(Smart::Find),
                 smart_row(Smart::Inbox),
                 smart_row(Smart::Today),
                 smart_row(Smart::Upcoming),

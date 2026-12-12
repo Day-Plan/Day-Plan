@@ -121,6 +121,7 @@ daily = يوميًا
 weekly = أسبوعيًا
 monthly = شهريًا
 yearly = سنويًا
+clear_search = مسح البحث
 quick_find = بحث سريع
 search_library = ابحث في العناوين والملاحظات والمشاريع والوسوم وقوائم التحقق
 project_notes = ملاحظات المشروع

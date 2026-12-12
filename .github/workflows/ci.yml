@@ -40,7 +40,7 @@ jobs:
           node scripts/test-web-storage.cjs "$DAY_BUILD_DIR/cargo/web-dom/release/dist"
           # The browser shares one library across scripts in a launch. Give the
           # planning fixture its own launch before the storefront and lifecycle tests.
-          locales=$(find resource/locales -mindepth 1 -maxdepth 1 -type d -exec basename {} \;)
+          locales=$(find resource/locales -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | LC_ALL=C sort | paste -sd ' ' -)
           "$DAY_BIN" launch --target web-dom --skip-build --script scripts/planning.yaml \
             --themes "light dark" --locales "$locales" \
             --env DAY_PLAN_WALKTHROUGH=1 --env DAY_TEST_FAST=1

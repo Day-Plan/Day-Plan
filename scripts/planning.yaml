@@ -152,7 +152,7 @@ flow:
         pt-BR: "Listas"
         ru: "Списки"
         zh-CN: "列表"
-  - navigate: { route: find }
+  - navigate: { route: inbox }
   - pause: { secs: 0.6 }
   - input: { id: quick_find, key: demo_survey }
   - select: { id: item_list, index: 0 }

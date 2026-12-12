@@ -121,6 +121,7 @@ daily = Diaria
 weekly = Semanal
 monthly = Mensual
 yearly = Anual
+clear_search = Borrar búsqueda
 quick_find = Búsqueda rápida
 search_library = Buscar en títulos, notas, proyectos, etiquetas y listas de verificación
 project_notes = Notas del proyecto

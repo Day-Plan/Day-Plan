@@ -39,7 +39,7 @@ def main():
         step("tap", id="dav_connect"), step("wait_for", id="sync_status", timeout_secs=60), synced,
     ]
     lookup = [
-        step("navigate", route="find"), settle,
+        step("navigate", route="inbox"), settle,
         step("input", id="quick_find", text=title),
         step("select", id="item_list", index=0),
         step("assert_text", id="item_title", text=title),

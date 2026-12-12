@@ -27,6 +27,7 @@ name = "dayapp"
 
 [dependencies]
 day = { package = "day-app", version = "0.*", features = ["model"] }
+day-core = "0.*"
 day-piece-settings = "0.*"
 day-piece-webdav-settings = "0.*"
 # The App Fair group every App Fair app carries in its settings.

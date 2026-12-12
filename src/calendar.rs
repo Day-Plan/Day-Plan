@@ -239,9 +239,9 @@ pub fn visible_events(sc: Scene) -> day::reactive::Memo<Vec<Event>> {
             .unwrap_or_else(DayDate::today_local)
             .to_epoch_days()
             * 86400;
-        let (start, end) = match sc.scope.get().as_deref() {
-            Some("today") => (today, today + 86400),
-            Some("upcoming") => (today + 86400, today + 8 * 86400),
+        let (start, end) = match sc.list_scope().as_str() {
+            "today" => (today, today + 86400),
+            "upcoming" => (today + 86400, today + 8 * 86400),
             _ => return Vec::new(),
         };
         entries.with(|e| {

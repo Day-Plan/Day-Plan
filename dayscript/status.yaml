@@ -30,3 +30,13 @@ flow:
   - assert_text: { id: capture_steps, text: "Check map" }
   - tap: { id: capture }
   - wait_for: { id: item_list }
+  - navigate: { route: today }
+  - input: { id: quick_find, text: "Check map" }
+  - select: { id: item_list, index: 0 }
+  - assert_text: { id: item_title, text: "Link fixture" }
+  - navigate: { route: calendars }
+  - open_url: { url: "dayplan://find" }
+  - wait_for: { id: quick_find }
+  - input: { id: quick_find, text: "Lifecycle fixture" }
+  - select: { id: item_list, index: 0 }
+  - assert_text: { id: item_title, text: "Lifecycle fixture" }

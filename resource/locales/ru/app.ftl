@@ -121,6 +121,7 @@ daily = Ежедневно
 weekly = Еженедельно
 monthly = Ежемесячно
 yearly = Ежегодно
+clear_search = Очистить поиск
 quick_find = Быстрый поиск
 search_library = Искать в названиях, заметках, проектах, тегах и чек-листах
 project_notes = Заметки проекта

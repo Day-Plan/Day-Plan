@@ -696,6 +696,7 @@ dependencies = [
  "chrono",
  "day-app",
  "day-build",
+ "day-core",
  "day-part-keychain",
  "day-part-local-notify",
  "day-part-permissions",
