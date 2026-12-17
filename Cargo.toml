@@ -1,6 +1,6 @@
 [package]
 name = "day-plan"
-version.workspace = true
+version = "1.0.5"
 edition = "2024"
 license = "GPL-2.0-or-later"
 repository = "https://github.com/Day-Plan/Day-Plan"
@@ -73,9 +73,6 @@ unwrap_used = "warn"
 
 
 [workspace]
-
-[workspace.package]
-version = "1.0.5"
 
 [package.metadata.day.web]
 modules = ["platform/web/storage.js"]

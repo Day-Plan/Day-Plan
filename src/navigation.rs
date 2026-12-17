@@ -116,28 +116,7 @@ fn planner_search(sc: Scene) -> impl Piece {
                 .hint(res::str::search_library())
         })
         .id(day::id!(quick_find));
-    // Day's Android search input supplies the search action on the keyboard,
-    // while the standalone field leaves its magnifier and clear action to the app.
-    #[cfg(feature = "material")]
-    let field = row((
-        vector(res::vectors::search)
-            .template()
-            .frame(19.0, 19.0)
-            .decorative(),
-        field.grow(Dimension::Width),
-        when(
-            move || sc.query.with(|q| !q.is_empty()),
-            move || {
-                button(res::str::clear_search())
-                    .icon(Symbol::Close)
-                    .icon_only()
-                    .plain()
-                    .id(day::id!(clear_search))
-                    .action(move || sc.query.set(String::new()))
-            },
-        ),
-    ))
-    .spacing(Space::S);
+    // The native search widget owns its magnifier and clear action.
     field.padding(Space::M)
 }
 
