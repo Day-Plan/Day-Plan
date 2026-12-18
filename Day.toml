@@ -8,7 +8,7 @@ scheme = "dayplan"
 id = "org.appfair.app.SkipNotes"
 title = "Day-Plan"
 tint = { light = "#286B68", dark = "#72CEC4" }
-build = 66
+build = 67
 artifact = "day-plan"
 targets = ["macos-appkit", "ios-uikit", "android-material", "linux-gtk", "linux-qt", "windows-winui", "harmony-arkui", "web-dom"]
 
