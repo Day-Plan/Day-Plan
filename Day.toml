@@ -38,6 +38,10 @@ google-play-id = "org.appfair.app.SkipNotes"
 biometrics = true
 notifications = true
 
+# Scheduled reminders need an exact alarm and must be restored after a reboot.
+[permissions.raw]
+android = ["android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.SCHEDULE_EXACT_ALARM"]
+
 [sandbox.macos-appkit]
 enabled = true
 network-client = true
