@@ -649,7 +649,7 @@ fn item_rows(
                     } else {
                         res::str::done()
                     })
-                    .symbol(Symbol::Check)
+                    .symbol(crate::res::vectors::checkmark.symbol())
                     .action(move || change_done(sc, d.clone()))
                 })
                 .into_iter()
