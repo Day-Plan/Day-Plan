@@ -95,7 +95,7 @@ pub fn project_details(sc: Scene, project: String) -> impl Piece {
                         .a11y(|a| a.label(res::str::heading()))
                         .grow(Dimension::Width),
                     button(res::str::move_trash())
-                        .icon(crate::res::vectors::trash.symbol())
+                        .image(ImageName::from(res::vectors::trash))
                         .icon_only()
                         .action(move || sc.edit(&slot.get(), "trash", "1".into())),
                 ))

@@ -250,7 +250,7 @@ fn middle(sc: Scene) -> impl Piece {
                 move || crate::model::valid_id(&sc.list_scope()),
                 move || {
                     button(res::str::details())
-                        .icon(crate::res::vectors::ellipsis.symbol())
+                        .image(ImageName::from(res::vectors::ellipsis))
                         .icon_only()
                         .plain()
                         .id(day::id!(collection_details))
@@ -282,7 +282,7 @@ fn middle(sc: Scene) -> impl Piece {
                         .plain()
                         .action(move || composing.set(false)),
                     button(res::str::new_note())
-                        .icon(crate::res::vectors::square_and_pencil.symbol())
+                        .image(ImageName::from(res::vectors::square_and_pencil))
                         .icon_only()
                         .plain()
                         .id(day::id!(new_note))
@@ -356,7 +356,7 @@ fn middle(sc: Scene) -> impl Piece {
                 row((
                     spacer(),
                     button(res::str::new_task())
-                        .icon(crate::res::vectors::plus.symbol())
+                        .image(ImageName::from(res::vectors::plus))
                         .icon_only()
                         .prominent()
                         .tint(add_button_tint())
@@ -390,7 +390,7 @@ fn middle(sc: Scene) -> impl Piece {
                     .action(move || crate::accounts::sync(sc)),
             ],
         )
-        .icon(crate::res::vectors::ellipsis.symbol()),
+        .image(res::vectors::ellipsis),
     ])
 }
 fn item_rows(
@@ -415,14 +415,15 @@ fn item_rows(
                                 }
                                 .format()
                             })
-                            .icon(move || {
-                                if slot.field(|d| d.cancelled) {
-                                    crate::res::vectors::xmark.symbol()
+                            .image(move || {
+                                let glyph = if slot.field(|d| d.cancelled) {
+                                    res::vectors::xmark
                                 } else if slot.field(|d| d.done) {
-                                    crate::res::vectors::checkmark.symbol()
+                                    res::vectors::checkmark
                                 } else {
-                                    crate::res::vectors::rectangle.symbol()
-                                }
+                                    res::vectors::rectangle
+                                };
+                                ImageName::from(glyph)
                             })
                             .icon_only()
                             .plain()
@@ -648,7 +649,7 @@ fn item_rows(
                     } else {
                         res::str::done()
                     })
-                    .symbol(crate::res::vectors::checkmark.symbol())
+                    .symbol(Symbol::Check)
                     .action(move || change_done(sc, d.clone()))
                 })
                 .into_iter()

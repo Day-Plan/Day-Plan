@@ -426,7 +426,7 @@ fn steps(sc: Scene, id: &str) -> impl Piece + use<> {
                         .a11y(|a| a.label(res::str::step_title()))
                         .grow(Dimension::Width),
                     button(res::str::remove_step())
-                        .icon(crate::res::vectors::minus.symbol())
+                        .image(ImageName::from(res::vectors::minus))
                         .icon_only()
                         .action(move || sc.edit(&s.get(), "trash", "1".into())),
                 ))
