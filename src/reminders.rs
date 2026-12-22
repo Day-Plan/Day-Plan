@@ -275,6 +275,17 @@ pub fn controls(sc: Scene, id: &str) -> impl Piece + use<> {
     ))
 }
 pub fn banner(sc: Scene) -> impl Piece {
+    // The banner appears at the foot of the window, away from the focus: read it out.
+    watch(
+        move || sc.due_reminder.get(),
+        move |due, _| {
+            if let Some((id, _)) = due
+                && let Some(title) = sc.library.with_untracked(|l| l.get(id).map(name))
+            {
+                announce(&res::str::reminder_due(title).format());
+            }
+        },
+    );
     when(
         move || sc.due_reminder.get().is_some(),
         move || {

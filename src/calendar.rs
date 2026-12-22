@@ -173,10 +173,12 @@ pub fn page(sc: Scene) -> impl Piece {
                 button(res::str::calendar_file()).action(move || choose(sc, None)),
                 text_field(title)
                     .placeholder(res::str::calendar_name())
+                    .a11y(|a| a.label(res::str::calendar_name()))
                     .id(day::id!(calendar_name)),
                 text_area(source)
                     .min_lines(2)
                     .placeholder(res::str::calendar_data())
+                    .a11y(|a| a.label(res::str::calendar_data()))
                     .id(day::id!(calendar_data)),
                 button(res::str::calendar_import())
                     .id(day::id!(calendar_import))
@@ -202,7 +204,9 @@ pub fn page(sc: Scene) -> impl Piece {
                 ),
                 move |slot| {
                     section((
-                        label(move || slot.get().1).font(Font::Headline),
+                        label(move || slot.get().1)
+                            .font(Font::Headline)
+                            .a11y(|a| a.role(Role::Heading(2))),
                         button(res::str::calendar_replace())
                             .action(move || choose(sc, Some(slot.get().0))),
                         button(res::str::move_trash())

@@ -179,6 +179,7 @@ fn typed_when(sc: Scene, id: Signal<String>) -> impl Piece {
     row((
         text_field(query)
             .placeholder(res::str::date_hint())
+            .a11y(|a| a.label(res::str::type_date()))
             .on_submit(apply)
             .id(day::id!(typed_when))
             .grow(Dimension::Width),
@@ -371,6 +372,7 @@ fn tags(sc: Scene, id: &str) -> impl Piece + use<> {
         row((
             text_field(input)
                 .placeholder(res::str::tag_hint())
+                .a11y(|a| a.label(res::str::tag_hint()))
                 .id(day::id!(tag_input))
                 .on_submit(add)
                 .grow(Dimension::Width),
@@ -420,9 +422,11 @@ fn steps(sc: Scene, id: &str) -> impl Piece + use<> {
                 let id = s.get();
                 row((
                     toggle(sc.flag(&id, "done")).a11y(|a| a.label(res::str::done())),
-                    text_field(sc.field(&id, "title")).grow(Dimension::Width),
+                    text_field(sc.field(&id, "title"))
+                        .a11y(|a| a.label(res::str::step_title()))
+                        .grow(Dimension::Width),
                     button(res::str::remove_step())
-                        .icon(Symbol::Remove)
+                        .icon(crate::res::vectors::minus.symbol())
                         .icon_only()
                         .action(move || sc.edit(&s.get(), "trash", "1".into())),
                 ))
@@ -432,6 +436,7 @@ fn steps(sc: Scene, id: &str) -> impl Piece + use<> {
         row((
             text_field(input)
                 .placeholder(res::str::step_hint())
+                .a11y(|a| a.label(res::str::new_step()))
                 .id(day::id!(step_input))
                 .on_submit(add)
                 .grow(Dimension::Width),

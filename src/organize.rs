@@ -22,6 +22,13 @@ fn create_row(sc: Scene, kind: Kind) -> impl Piece {
             } else {
                 res::str::list_name()
             })
+            .a11y(move |a| {
+                a.label(if kind == Kind::Group {
+                    res::str::group_name()
+                } else {
+                    res::str::list_name()
+                })
+            })
             .id(if kind == Kind::Group {
                 day::id!(group_name)
             } else {
@@ -64,6 +71,7 @@ pub fn project_details(sc: Scene, project: String) -> impl Piece {
         text_area(sc.field(&project, "body"))
             .id(day::id!(project_notes))
             .placeholder(res::str::project_notes())
+            .a11y(|a| a.label(res::str::project_notes()))
             .min_lines(1),
         each(
             items(
@@ -83,9 +91,11 @@ pub fn project_details(sc: Scene, project: String) -> impl Piece {
             ),
             move |slot| {
                 row((
-                    text_field(sc.field(&slot.get(), "title")).grow(Dimension::Width),
+                    text_field(sc.field(&slot.get(), "title"))
+                        .a11y(|a| a.label(res::str::heading()))
+                        .grow(Dimension::Width),
                     button(res::str::move_trash())
-                        .icon(Symbol::Delete)
+                        .icon(crate::res::vectors::trash.symbol())
                         .icon_only()
                         .action(move || sc.edit(&slot.get(), "trash", "1".into())),
                 ))
@@ -95,6 +105,7 @@ pub fn project_details(sc: Scene, project: String) -> impl Piece {
             text_field(draft)
                 .id(day::id!(heading_name))
                 .placeholder(res::str::heading())
+                .a11y(|a| a.label(res::str::heading()))
                 .on_submit(add)
                 .grow(Dimension::Width),
             button(res::str::new_heading())

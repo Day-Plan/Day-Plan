@@ -250,7 +250,7 @@ fn middle(sc: Scene) -> impl Piece {
                 move || crate::model::valid_id(&sc.list_scope()),
                 move || {
                     button(res::str::details())
-                        .icon(Symbol::More)
+                        .icon(crate::res::vectors::ellipsis.symbol())
                         .icon_only()
                         .plain()
                         .id(day::id!(collection_details))
@@ -264,14 +264,17 @@ fn middle(sc: Scene) -> impl Piece {
             column((
                 text_field(draft)
                     .placeholder(res::str::quick_capture())
+                    .a11y(|a| a.label(res::str::title()))
                     .id(day::id!(quick_capture))
                     .on_submit(capture),
                 text_area(notes)
                     .placeholder(res::str::body())
+                    .a11y(|a| a.label(res::str::body()))
                     .min_lines(2)
                     .id(day::id!(capture_notes)),
                 text_area(steps)
                     .placeholder(res::str::capture_steps())
+                    .a11y(|a| a.label(res::str::steps()))
                     .min_lines(2)
                     .id(day::id!(capture_steps)),
                 row((
@@ -279,7 +282,7 @@ fn middle(sc: Scene) -> impl Piece {
                         .plain()
                         .action(move || composing.set(false)),
                     button(res::str::new_note())
-                        .icon(Symbol::New)
+                        .icon(crate::res::vectors::square_and_pencil.symbol())
                         .icon_only()
                         .plain()
                         .id(day::id!(new_note))
@@ -353,7 +356,7 @@ fn middle(sc: Scene) -> impl Piece {
                 row((
                     spacer(),
                     button(res::str::new_task())
-                        .icon(Symbol::Add)
+                        .icon(crate::res::vectors::plus.symbol())
                         .icon_only()
                         .prominent()
                         .tint(add_button_tint())
@@ -387,7 +390,7 @@ fn middle(sc: Scene) -> impl Piece {
                     .action(move || crate::accounts::sync(sc)),
             ],
         )
-        .icon(Symbol::More),
+        .icon(crate::res::vectors::ellipsis.symbol()),
     ])
 }
 fn item_rows(
@@ -414,15 +417,27 @@ fn item_rows(
                             })
                             .icon(move || {
                                 if slot.field(|d| d.cancelled) {
-                                    Symbol::Close
+                                    crate::res::vectors::xmark.symbol()
                                 } else if slot.field(|d| d.done) {
-                                    Symbol::Check
+                                    crate::res::vectors::checkmark.symbol()
                                 } else {
-                                    Symbol::Rectangle
+                                    crate::res::vectors::rectangle.symbol()
                                 }
                             })
                             .icon_only()
                             .plain()
+                            // The glyph alone tells done from cancelled; say it in words.
+                            .a11y(move |a| {
+                                a.value(move || {
+                                    if slot.field(|d| d.cancelled) {
+                                        res::str::task_cancelled().format()
+                                    } else if slot.field(|d| d.done) {
+                                        res::str::task_completed().format()
+                                    } else {
+                                        String::new()
+                                    }
+                                })
+                            })
                             .id_of(move || day::id!(row_done, slot.key()))
                             .action(move || {
                                 let row = slot.get();
@@ -440,8 +455,19 @@ fn item_rows(
                             })
                             .template()
                             .tint(move || slot.field(|d| color(&d.color)))
+                            // The glyph is the only sign of the row's kind.
+                            .a11y(move |a| {
+                                a.label(move || {
+                                    slot.field(|d| match d.kind {
+                                        Kind::Calendar => res::str::calendar_event(),
+                                        Kind::List => res::str::list(),
+                                        Kind::Group => res::str::group(),
+                                        _ => res::str::note(),
+                                    })
+                                    .format()
+                                })
+                            })
                             .frame(24.0, 24.0)
-                            .decorative()
                             .any()
                         }
                     },
@@ -547,6 +573,7 @@ fn item_rows(
                             }
                         })
                         .font(Font::Headline)
+                        .a11y(|a| a.role(Role::Heading(2)))
                         .padding(Space::S)
                     },
                 )
@@ -621,7 +648,7 @@ fn item_rows(
                     } else {
                         res::str::done()
                     })
-                    .symbol(Symbol::Check)
+                    .symbol(crate::res::vectors::checkmark.symbol())
                     .action(move || change_done(sc, d.clone()))
                 })
                 .into_iter()
@@ -865,6 +892,15 @@ pub fn shell(sc: Scene, prefs: day_piece_settings::Prefs) -> impl Piece {
         )
         .destination(move |_: &Option<String>| editor::editor(sc))
         .id(day::id!(nav));
+    // Failures show in the status line at the foot of the window, away from the focus.
+    watch(
+        move || sc.message.get(),
+        move |message, _| {
+            if !message.is_empty() {
+                announce(message);
+            }
+        },
+    );
     column((
         nav.grow(Dimension::Both),
         crate::reminders::banner(sc),
