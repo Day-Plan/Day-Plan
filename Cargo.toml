@@ -1,6 +1,11 @@
+[workspace]
+
+[workspace.package]
+version = "1.0.6"
+
 [package]
 name = "day-plan"
-version = "1.0.6"
+version.workspace = true
 edition = "2024"
 license = "GPL-2.0-or-later"
 repository = "https://github.com/Day-Plan/Day-Plan"
@@ -70,9 +75,6 @@ undocumented_unsafe_blocks = "warn"
 # `unwrap()` aborts the app with no explanation. Return the error, or use `expect("…")` with the
 # invariant that makes the failure impossible. Tests are exempt (clippy.toml).
 unwrap_used = "warn"
-
-
-[workspace]
 
 [package.metadata.day.web]
 modules = ["platform/web/storage.js"]
