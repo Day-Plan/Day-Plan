@@ -8,13 +8,14 @@ use crate::{
 };
 use day::prelude::*;
 use day_piece_settings::{Group, Section, rows};
+use day_piece_webdav_settings::activity::{MANUAL_LIMITED_NETWORKS, sync_policy};
 use day_piece_webdav_settings::{AccountFields, Labels, SectionLabels, account_sections};
 use day_sync_webdav::{
     WebDavStore,
     webdav::{Authentication, Client, ConnectionStep, Endpoint, Error, Policy, ResourcePath},
 };
 
-fn store(url: &str, user: &str, password: String) -> Result<WebDavStore, Failure> {
+fn store(url: &str, user: &str, password: String, policy: Policy) -> Result<WebDavStore, Failure> {
     let endpoint = Endpoint::new(url).map_err(|_| Failure::Server)?;
     Ok(WebDavStore::new(
         Client::builder(endpoint)
@@ -22,13 +23,7 @@ fn store(url: &str, user: &str, password: String) -> Result<WebDavStore, Failure
                 username: user.into(),
                 password,
             })
-            // Plans are small, so they sync on any connection, metered and data-saving ones
-            // included. The default policy waits for an unmetered one.
-            .policy(Policy {
-                allow_expensive: true,
-                allow_constrained: true,
-                ..Policy::default()
-            })
+            .policy(policy)
             .build(),
     ))
 }
@@ -50,6 +45,11 @@ fn report(e: Failure) -> String {
         Failure::Data => res::str::sync_invalid(),
         Failure::Access => res::str::sync_access(),
         Failure::Network => res::str::sync_network(),
+        Failure::Metered | Failure::DataSaver if MANUAL_LIMITED_NETWORKS.get_untracked() => {
+            res::str::dav_restricted_manual(res::str::sync_now().format())
+        }
+        Failure::Metered => res::str::dav_metered(),
+        Failure::DataSaver => res::str::dav_data_saver(),
         Failure::Quota => res::str::sync_quota(),
         Failure::Server => res::str::sync_server(),
         Failure::Credentials => res::str::sync_credentials(),
@@ -93,6 +93,14 @@ async fn password(sc: Scene, account: &Account) -> Result<String, Failure> {
 }
 
 pub fn sync(sc: Scene) {
+    start_sync(sc, true);
+}
+
+pub fn automatic_sync(sc: Scene) {
+    start_sync(sc, false);
+}
+
+fn start_sync(sc: Scene, manual: bool) {
     if sc.busy.get_untracked() {
         return;
     }
@@ -106,11 +114,12 @@ pub fn sync(sc: Scene) {
         day::task(async move {
             let result = async {
                 let p = password(sc, &account).await?;
-                let store = store(&account.url, &account.username, p)?;
+                let store = store(&account.url, &account.username, p, sync_policy(manual))?;
                 exchange(&sc.db.get_untracked(), &store, |d| sc.accept(d)).await
             }
             .await;
             sc.sync_message.set(match result {
+                Err(e @ (Failure::Metered | Failure::DataSaver)) => report(e),
                 Err(e) => res::str::server_problem(res::str::ServerProblem {
                     server: account.url,
                     reason: report(e),
@@ -177,7 +186,13 @@ fn connect(
     if sc.busy.get_untracked() {
         return;
     }
-    let Ok(store) = store(&url, &username, p.clone()) else {
+    // Account verification is explicit and separate from the ensuing sync.
+    let verification = Policy {
+        allow_expensive: true,
+        allow_constrained: true,
+        ..Policy::default()
+    };
+    let Ok(store) = store(&url, &username, p.clone(), verification) else {
         sc.sync_message.set(res::str::url_hint().format());
         return;
     };
@@ -286,6 +301,8 @@ pub fn settings(sc: Scene) -> Group {
             server_section: res::str::dav_server(),
             account_section: res::str::dav_account(),
             help: res::str::server_intro(),
+            manual_networks: res::str::dav_manual_limited_networks(),
+            manual_networks_note: res::str::dav_manual_limited_networks_note(),
             fields: Labels {
                 endpoint: res::str::server_url(),
                 folder: res::str::dav_folder(),
@@ -348,4 +365,43 @@ pub fn settings(sc: Scene) -> Group {
                     .id(day::id!(disconnect)),
             ),
     )
+}
+
+#[test]
+fn limited_networks_defer_automatic_sync_and_respect_manual_opt_out() {
+    use day_sync::Store;
+    use day_sync_webdav::webdav::http::{
+        self,
+        simulation::{Conditions, Reply, Simulation},
+    };
+
+    day_piece_settings::install_store(day_piece_settings::MemoryStore::default());
+    let sim = Simulation::new();
+    sim.handle(|_, _| true, |_| Ok(Reply::new(200, b"fixture")));
+    let get = |manual| {
+        let session = http::Session::new();
+        session.set_simulation(Some(sim.clone()));
+        let dav = WebDavStore::new(
+            Client::builder(Endpoint::new("https://fixture.invalid/dav/").unwrap())
+                .session(session)
+                .policy(sync_policy(manual))
+                .build(),
+        );
+        futures_lite::future::block_on(dav.get(&[], "fixture")).map_err(Failure::from)
+    };
+    for (expensive, failure) in [(true, Failure::Metered), (false, Failure::DataSaver)] {
+        sim.set_conditions(Conditions {
+            network: http::NetworkConditions {
+                expensive: Some(expensive),
+                constrained: Some(!expensive),
+            },
+            ..Conditions::default()
+        });
+        assert_eq!(get(true).unwrap().unwrap(), b"fixture");
+        assert_eq!(get(false), Err(failure));
+        MANUAL_LIMITED_NETWORKS.set(false);
+        assert_eq!(get(true), Err(failure));
+        MANUAL_LIMITED_NETWORKS.reset();
+    }
+    assert_eq!(sim.requests().len(), 2);
 }

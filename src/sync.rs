@@ -18,6 +18,8 @@ pub enum Failure {
     Data,
     Access,
     Network,
+    Metered,
+    DataSaver,
     Quota,
     Server,
     Credentials,
@@ -28,7 +30,15 @@ impl From<StoreError> for Failure {
         match e.kind {
             StoreErrorKind::Unauthorized | StoreErrorKind::Forbidden => Self::Access,
             StoreErrorKind::InsufficientStorage => Self::Quota,
-            StoreErrorKind::Unavailable => Self::Network,
+            StoreErrorKind::Unavailable => match std::error::Error::source(&e)
+                .and_then(|source| source.downcast_ref::<day_sync_webdav::webdav::Error>())
+                .map(day_sync_webdav::webdav::Error::diagnostic_code)
+                .as_deref()
+            {
+                Some("network.expensive") => Self::Metered,
+                Some("network.constrained") => Self::DataSaver,
+                _ => Self::Network,
+            },
             StoreErrorKind::Invalid => Self::Data,
             _ => Self::Server,
         }

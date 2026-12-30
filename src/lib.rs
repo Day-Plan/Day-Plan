@@ -150,7 +150,7 @@ pub fn root() -> impl Piece {
                 ),
             ]);
             day::task(async move {
-                accounts::sync(sc);
+                accounts::automatic_sync(sc);
                 let mut ticks = 0;
                 loop {
                     day::sleep(5000).await;
@@ -158,7 +158,7 @@ pub fn root() -> impl Piece {
                     sc.advance_regular();
                     sc.today.set_if_changed(scene::today());
                     if sc.dirty.get_untracked() || ticks == 12 {
-                        accounts::sync(sc);
+                        accounts::automatic_sync(sc);
                     }
                     if ticks == 12 {
                         ticks = 0;

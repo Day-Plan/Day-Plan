@@ -111,3 +111,5 @@ flow:
   - assert_text: { id: dav_folder, text: "Planner fixture" }
   - assert_visible: { id: dav_password }
   - assert_visible: { id: dav_connect }
+  - scroll_to: { id: dav_manual_limited_networks, skip_on: [ios-uikit] }
+  - assert_visible: { id: dav_manual_limited_networks }
