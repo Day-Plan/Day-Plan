@@ -269,8 +269,8 @@ fn three_replicas_share_one_folder_and_repair_missing_remote_files() {
         assert!(expected[&task.id].flag("done"));
         assert!(expected[&task.id].flag("trash"));
         assert_eq!(expected[&task.id].tags(), ["coast"]);
-        let dir = ["day-plan-v1".into(), task.id[..1].into()];
-        let filename = format!("{}.json", task.id);
+        let dir = ["day-plan-v2".into()];
+        let filename = format!("{}.pack", &task.id[..1]);
         one.delete(&dir, &filename).await.unwrap();
         exchange(&a, &one, |_| {}).await.unwrap();
         assert!(one.get(&dir, &filename).await.unwrap().is_some());
@@ -291,20 +291,24 @@ fn damaged_document_blocks_overwrite_and_keeps_local_state() {
             .create(Kind::Note, &[field("title", "Personal note")])
             .unwrap();
         exchange(&db, &remote, |_| {}).await.unwrap();
-        let filename = format!("{}.json", d.id);
-        let path =
-            ResourcePath::from_segments(["day-plan-v1", &d.id[..1], &filename], false).unwrap();
+        let filename = format!("{}.pack", &d.id[..1]);
+        let path = ResourcePath::from_segments(["day-plan-v2", &filename], false).unwrap();
         remote
             .client()
             .put(&path, b"truncated".to_vec(), Condition::Unconditional)
             .await
             .unwrap();
-        let healthy = db
-            .create(
-                Kind::Task,
-                &[field("title", "Unaffected task"), field("done", "1")],
-            )
-            .unwrap();
+        let healthy = loop {
+            let item = db
+                .create(
+                    Kind::Task,
+                    &[field("title", "Unaffected task"), field("done", "1")],
+                )
+                .unwrap();
+            if item.id[..1] != d.id[..1] {
+                break item;
+            }
+        };
         assert_eq!(exchange(&db, &remote, |_| {}).await, Err(Failure::Data));
         assert_eq!(db.get(&d.id).unwrap().unwrap(), d);
         let receiver = database();
@@ -340,17 +344,21 @@ fn changing_or_disconnecting_the_only_account_keeps_documents_and_resets_receipt
         let d = db
             .create(Kind::Note, &[field("title", "Offline note")])
             .unwrap();
-        db.import(&d, &first.url, "old-revision").unwrap();
+        let (_server, dav) = dav();
+        block_on(exchange(&db, &dav, |_| {})).unwrap();
+        assert_eq!(db.collection().pending().unwrap(), 0);
         db.set_account(Some(&second)).unwrap();
-        assert_eq!(db.index(&first.url).unwrap()[&d.id], None);
+        assert_eq!(db.collection().pending().unwrap(), 1);
         d
     };
     let db = Database::open(Sqlite::at(&path)).unwrap();
     assert_eq!(db.account().unwrap(), Some(second.clone()));
-    db.import(&d, &second.url, "team-revision").unwrap();
+    let (_server, dav) = dav();
+    block_on(exchange(&db, &dav, |_| {})).unwrap();
+    assert_eq!(db.collection().pending().unwrap(), 0);
     db.set_account(None).unwrap();
     assert_eq!(db.account().unwrap(), None);
-    assert_eq!(db.index(&second.url).unwrap()[&d.id], None);
+    assert_eq!(db.collection().pending().unwrap(), 1);
     assert_eq!(db.get(&d.id).unwrap(), Some(d));
 }
 #[test]
@@ -396,15 +404,16 @@ fn add_button_keeps_a_white_glyph_on_dark_and_bright_accents() {
     }
 }
 #[test]
-fn edit_during_transfer_never_earns_a_stale_receipt() {
+fn edit_invalidates_the_verified_page_receipt() {
     let db = database();
     let a = db
         .create(Kind::Task, &[field("title", "Original")])
         .unwrap();
+    let (_server, dav) = dav();
+    block_on(exchange(&db, &dav, |_| {})).unwrap();
+    assert_eq!(db.collection().pending().unwrap(), 0);
     db.edit(&a.id, &[field("done", "1")]).unwrap();
-    let merged = db.import(&a, "fixture-endpoint", "old-tag").unwrap();
-    assert!(merged.flag("done"));
-    assert_eq!(db.index("fixture-endpoint").unwrap()[&a.id], None);
+    assert_eq!(db.collection().pending().unwrap(), 1);
 }
 #[test]
 fn competing_conditional_put_never_clobbers_the_newer_version() {

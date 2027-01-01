@@ -20,61 +20,7 @@ pub enum Kind {
     Calendar,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Register {
-    // A live candidate for actor A has dot (A, seen[A]). Missing candidates with an
-    // observed dot have been superseded. Context survives even after conflict resolution.
-    seen: BTreeMap<String, u64>,
-    tips: BTreeMap<String, String>,
-}
-
-impl Register {
-    fn set(&mut self, actor: &str, value: String) -> Result<(), Invalid> {
-        let clock = self
-            .seen
-            .values()
-            .max()
-            .copied()
-            .unwrap_or(0)
-            .checked_add(1)
-            .ok_or(Invalid)?;
-        self.seen.insert(actor.into(), clock);
-        self.tips.clear();
-        self.tips.insert(actor.into(), value);
-        Ok(())
-    }
-
-    fn join(&self, other: &Self) -> Result<Self, Invalid> {
-        let mut joined = Self {
-            seen: self.seen.clone(),
-            tips: BTreeMap::new(),
-        };
-        for (actor, &clock) in &other.seen {
-            let entry = joined.seen.entry(actor.clone()).or_default();
-            *entry = (*entry).max(clock);
-        }
-        for (a, b) in [(self, other), (other, self)] {
-            for (actor, value) in &a.tips {
-                let clock = a.seen.get(actor).ok_or(Invalid)?;
-                match b.seen.get(actor) {
-                    Some(c) if c > clock => continue,
-                    Some(c) if c == clock => match b.tips.get(actor) {
-                        None => continue,
-                        Some(v) if v != value => return Err(Invalid),
-                        _ => {}
-                    },
-                    _ => {}
-                }
-                joined.tips.insert(actor.clone(), value.clone());
-            }
-        }
-        if joined.tips.is_empty() {
-            return Err(Invalid);
-        }
-        Ok(joined)
-    }
-}
+use day_sync::documents::Register;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -120,16 +66,15 @@ impl Document {
         self.fields
             .get(key)
             .and_then(|r| {
-                r.tips.iter().max_by_key(|(a, v)| {
+                r.candidates().max_by_key(|(a, clock, v)| {
                     (
-                        matches!(key, "done" | "trash")
-                            && (v.as_str() == "1" || v.as_str() == "cancelled"),
-                        r.seen.get(*a),
+                        matches!(key, "done" | "trash") && matches!(*v, "1" | "cancelled"),
+                        *clock,
                         *a,
                     )
                 })
             })
-            .map_or("", |(_, v)| v.as_str())
+            .map_or("", |(_, _, v)| v)
     }
     pub fn start(&self) -> Option<&str> {
         let when = self.get("day");
@@ -160,7 +105,7 @@ impl Document {
         self.fields
             .get(key)
             .into_iter()
-            .flat_map(|r| r.tips.values().cloned())
+            .flat_map(|r| r.candidates().map(|(_, _, v)| v.to_owned()))
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect()
@@ -245,10 +190,7 @@ impl Document {
             return Err(Invalid);
         }
         let field = self.fields.entry(key.into()).or_default();
-        if field.tips.len() == 1 && field.tips.values().next() == Some(&value) {
-            return Ok(());
-        }
-        field.set(actor, value)
+        field.set(actor, value).map_err(|_| Invalid)
     }
     fn accepts(&self, key: &str, v: &str) -> bool {
         let item = matches!(self.kind, Kind::Task | Kind::Note);
@@ -319,15 +261,7 @@ impl Document {
             return Err(Invalid);
         }
         for (key, r) in &self.fields {
-            if r.tips.is_empty()
-                || r.seen.len() > 1024
-                || r.seen
-                    .iter()
-                    .any(|(a, &c)| !valid_id(a) || c == 0 || c >= i64::MAX as u64)
-                || r.tips
-                    .iter()
-                    .any(|(a, v)| !r.seen.contains_key(a) || !self.accepts(key, v))
-            {
+            if !r.valid(valid_id, |v| self.accepts(key, v)) {
                 return Err(Invalid);
             }
         }
@@ -356,7 +290,7 @@ impl Document {
         let mut joined = self.clone();
         for (key, r) in &other.fields {
             let field = match joined.fields.get(key) {
-                Some(local) => local.join(r)?,
+                Some(local) => local.join(r).map_err(|_| Invalid)?,
                 None => r.clone(),
             };
             joined.fields.insert(key.clone(), field);
@@ -450,5 +384,20 @@ pub fn in_scope(d: &Document, scope: &str, library: &Library, today: &str) -> bo
         }
         tag if tag.starts_with("tag:") => tagged(d, tag, library),
         id => parent.is_some_and(|p| p.id == id || p.kind == Kind::List && p.get("parent") == id),
+    }
+}
+
+impl day_sync::documents::Merge for Document {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn encode(&self) -> Option<String> {
+        String::from_utf8(self.encode().ok()?).ok()
+    }
+    fn decode(id: &str, json: &str) -> Option<Self> {
+        Self::decode(id, json.as_bytes()).ok()
+    }
+    fn join(&self, other: &Self) -> Option<Self> {
+        self.join(other).ok()
     }
 }

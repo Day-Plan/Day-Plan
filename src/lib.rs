@@ -26,9 +26,9 @@ fn open() -> Result<scene::Scene, day_persistence::DbError> {
         return scene::Scene::open(database::Database::open(Sqlite::memory())?);
     }
     #[cfg(not(target_arch = "wasm32"))]
-    let driver = Sqlite::app_data("day-plan-v1.sqlite")?;
+    let driver = Sqlite::app_data("day-plan-v2.sqlite")?;
     #[cfg(target_arch = "wasm32")]
-    let driver = Sqlite::at("day-plan-v1.sqlite");
+    let driver = Sqlite::at("day-plan-v2.sqlite");
     scene::Scene::open(database::Database::open(driver)?)
 }
 #[cfg(not(target_arch = "wasm32"))]
@@ -149,19 +149,27 @@ pub fn root() -> impl Piece {
                     ],
                 ),
             ]);
+            on_lifecycle(Lifecycle::WillEnterForeground, move || {
+                sc.schedule.update(day_sync::schedule::Schedule::resume)
+            });
             day::task(async move {
                 accounts::automatic_sync(sc);
                 let mut ticks = 0;
                 loop {
-                    day::sleep(5000).await;
+                    day::sleep(1000).await;
                     ticks += 1;
-                    sc.advance_regular();
-                    sc.today.set_if_changed(scene::today());
-                    if sc.dirty.get_untracked() || ticks == 12 {
-                        accounts::automatic_sync(sc);
-                    }
-                    if ticks == 12 {
+                    if ticks == 5 {
+                        sc.advance_regular();
+                        sc.today.set_if_changed(scene::today());
                         ticks = 0;
+                    }
+                    if !sc.busy.get_untracked() && sc.account.with_untracked(Option::is_some) {
+                        let mut schedule = sc.schedule.get_untracked();
+                        let due = schedule.due(1);
+                        sc.schedule.set_if_changed(schedule);
+                        if due {
+                            accounts::automatic_sync(sc);
+                        }
                     }
                 }
             });

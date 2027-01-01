@@ -30,7 +30,7 @@ pub struct Scene {
     pub account: Signal<Option<Account>>,
     pub busy: Signal<bool>,
     pub password: Signal<Option<String>>,
-    pub dirty: Signal<bool>,
+    pub schedule: Signal<day_sync::schedule::Schedule>,
     pub sync_message: Signal<String>,
     pub due_reminder: Signal<Option<(String, String)>>,
 }
@@ -90,7 +90,7 @@ impl Scene {
             account: Signal::new(account),
             busy: Signal::new(false),
             password: Signal::new(None),
-            dirty: Signal::new(false),
+            schedule: Signal::new(day_sync::schedule::Schedule::default()),
             sync_message: Signal::new(String::new()),
             due_reminder: Signal::new(None),
         })
@@ -126,7 +126,7 @@ impl Scene {
             match self.db.get_untracked().regular(&id, today) {
                 Ok(changed) => {
                     if !changed.is_empty() {
-                        self.dirty.set(true);
+                        self.schedule.update(day_sync::schedule::Schedule::edited);
                     }
                     for d in changed {
                         self.accept(d);
@@ -157,7 +157,7 @@ impl Scene {
                 for d in docs {
                     self.accept(d);
                 }
-                self.dirty.set(true);
+                self.schedule.update(day_sync::schedule::Schedule::edited);
                 self.message.set(String::new());
             }
             Err(_) => self.message.set(res::str::edit_failed().format()),
@@ -204,7 +204,7 @@ impl Scene {
                 }
                 let id = d.id.clone();
                 self.accept(d);
-                self.dirty.set(true);
+                self.schedule.update(day_sync::schedule::Schedule::edited);
                 self.message.set(String::new());
                 Some(id)
             }
@@ -224,7 +224,7 @@ impl Scene {
         match result {
             Ok(d) => {
                 self.accept(d);
-                self.dirty.set(true);
+                self.schedule.update(day_sync::schedule::Schedule::edited);
                 self.message.set(String::new());
             }
             Err(_) => self.message.set(res::str::edit_failed().format()),
@@ -378,7 +378,7 @@ impl Scene {
                         lib.insert(d.id.clone(), d);
                     }
                 });
-                self.dirty.set(true);
+                self.schedule.update(day_sync::schedule::Schedule::edited);
             }
             Err(_) => self.message.set(res::str::edit_failed().format()),
         }

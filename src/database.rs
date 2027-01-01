@@ -5,6 +5,7 @@
 use crate::model::{Document, Invalid, Kind, Library, valid_id};
 use day::datetime::DayDate;
 use day_persistence::{DbError, ModelContainer, Schema, Sqlite, SqliteConnection, Value};
+use day_sync::documents::{Collection, Layout};
 
 pub struct Database {
     db: ModelContainer,
@@ -36,24 +37,10 @@ fn scalar(
     found.map(|v| v.as_text().map(str::to_owned)).transpose()
 }
 fn read(c: &mut dyn SqliteConnection, id: &str) -> Result<Option<Document>, DbError> {
-    scalar(
-        c,
-        "SELECT json FROM planner_document WHERE id=?",
-        &[value(id)],
-    )?
-    .map(|s| Document::decode(id, s.as_bytes()).map_err(bad))
-    .transpose()
+    Collection::get(c, id)
 }
 fn put(c: &mut dyn SqliteConnection, d: &Document) -> Result<(), DbError> {
-    let json = String::from_utf8(d.encode().map_err(bad)?)
-        .map_err(|_| DbError::driver("planner.encoding"))?;
-    c.execute("DELETE FROM planner_receipt WHERE id=?", &[value(&d.id)])?;
-    c.execute(
-        "INSERT INTO planner_document(id,json) VALUES(?,?)
-         ON CONFLICT(id) DO UPDATE SET json=excluded.json",
-        &[value(&d.id), Value::Text(json)],
-    )?;
-    Ok(())
+    Collection::put(c, d)
 }
 fn copy_children(
     c: &mut dyn SqliteConnection,
@@ -64,8 +51,8 @@ fn copy_children(
 ) -> Result<(), DbError> {
     let mut documents = Vec::new();
     c.query(
-        "SELECT id,json FROM planner_document WHERE EXISTS (
-             SELECT 1 FROM json_each(planner_document.json, '$.fields.parent.tips') WHERE value=?)",
+        "SELECT id,json FROM _day_documents WHERE EXISTS (
+             SELECT 1 FROM json_each(_day_documents.json, '$.fields.parent.tips') WHERE value=?)",
         &[value(&source.id)],
         &mut |r| documents.push((r.get(0), r.get(1))),
     )?;
@@ -202,14 +189,11 @@ impl Database {
         let db = ModelContainer::open(driver, Schema::default())?;
         let actor = db.try_with_connection(|c| {
             transaction(c, |c| {
+                Collection::install_with_layout(c, Layout::Compact)?;
                 c.execute_batch(
-                    "CREATE TABLE IF NOT EXISTS planner_document(
-                         id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL);
-                     CREATE TABLE IF NOT EXISTS planner_device(
+                    "CREATE TABLE IF NOT EXISTS planner_device(
                          slot INTEGER PRIMARY KEY CHECK(slot=1), actor TEXT NOT NULL);
                      INSERT OR IGNORE INTO planner_device VALUES(1,lower(hex(randomblob(16))));
-                     CREATE TABLE IF NOT EXISTS planner_receipt(
-                         id TEXT NOT NULL, server TEXT NOT NULL, validator TEXT NOT NULL, PRIMARY KEY(id,server));
                      CREATE TABLE IF NOT EXISTS planner_alarm(
                          slot INTEGER PRIMARY KEY, document TEXT NOT NULL UNIQUE, dismissed TEXT NOT NULL DEFAULT '');
                      CREATE TABLE IF NOT EXISTS planner_account(
@@ -222,7 +206,6 @@ impl Database {
                     c.execute_batch(
                         "INSERT INTO planner_account(slot,url,username)
                          SELECT 1,url,username FROM planner_server WHERE (SELECT COUNT(*) FROM planner_server)=1;
-                         DELETE FROM planner_receipt WHERE server NOT IN (SELECT url FROM planner_account);
                          DROP TABLE planner_server;"
                     )?;
                 }
@@ -234,21 +217,7 @@ impl Database {
         Ok(Self { db, actor })
     }
     pub fn load(&self) -> Result<Library, DbError> {
-        self.db.try_with_connection(|c| {
-            let mut rows = Vec::new();
-            c.query("SELECT id,json FROM planner_document", &[], &mut |r| {
-                rows.push((r.get(0), r.get(1)))
-            })?;
-            rows.into_iter()
-                .map(|(id, json)| {
-                    let key = id.as_text()?;
-                    Ok((
-                        key.to_owned(),
-                        Document::decode(key, json.as_text()?.as_bytes()).map_err(bad)?,
-                    ))
-                })
-                .collect()
-        })
+        self.collection().load()
     }
     pub fn create(&self, kind: Kind, fields: &[(String, String)]) -> Result<Document, DbError> {
         self.db
@@ -430,34 +399,12 @@ impl Database {
         })
     }
 
+    #[cfg(test)]
     pub fn get(&self, id: &str) -> Result<Option<Document>, DbError> {
         self.db.try_with_connection(|c| read(c, id))
     }
-    pub fn import(
-        &self,
-        remote: &Document,
-        server: &str,
-        validator: &str,
-    ) -> Result<Document, DbError> {
-        self.db.try_with_connection(|c| {
-            transaction(c, |c| {
-                let local = read(c, &remote.id)?;
-                let joined = match &local {
-                    Some(l) => l.join(remote).map_err(bad)?,
-                    None => remote.clone(),
-                };
-                if local.as_ref() != Some(&joined) {
-                    put(c, &joined)?;
-                }
-                if joined == *remote {
-                    c.execute(
-                        "INSERT OR REPLACE INTO planner_receipt VALUES(?,?,?)",
-                        &[value(&joined.id), value(server), value(validator)],
-                    )?;
-                }
-                Ok(joined)
-            })
-        })
+    pub fn collection(&self) -> Collection<'_> {
+        Collection::new(&self.db, "day-plan-v2")
     }
     pub fn account(&self) -> Result<Option<Account>, DbError> {
         self.db.try_with_connection(|c| {
@@ -513,33 +460,10 @@ impl Database {
         })
     }
 
-    pub fn index(
-        &self,
-        server: &str,
-    ) -> Result<std::collections::BTreeMap<String, Option<String>>, DbError> {
-        self.db.try_with_connection(|c| {
-            let mut rows = Vec::new();
-            c.query(
-                "SELECT d.id,r.validator FROM planner_document d
-                 LEFT JOIN planner_receipt r ON r.id=d.id AND r.server=?",
-                &[value(server)],
-                &mut |r| rows.push((r.get(0), r.get(1))),
-            )?;
-            rows.into_iter()
-                .map(|(id, validator)| {
-                    let tag = match validator {
-                        Value::Null => None,
-                        value => Some(value.as_text()?.to_owned()),
-                    };
-                    Ok((id.as_text()?.to_owned(), tag))
-                })
-                .collect()
-        })
-    }
     pub fn set_account(&self, account: Option<&Account>) -> Result<(), DbError> {
         self.db.try_with_connection(|c| {
             transaction(c, |c| {
-                c.execute("DELETE FROM planner_receipt", &[])?;
+                Collection::reset(c)?;
                 c.execute("DELETE FROM planner_account", &[])?;
                 if let Some(account) = account {
                     c.execute(

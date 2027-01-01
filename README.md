@@ -23,7 +23,7 @@ day launch -t web-dom
 
 ## Synchronization
 
-Under **WebDAV sync**, select or enter the HTTPS server, enter the folder, username and app password, then choose **Connect and sync**. Use the same folder on every device. Day-Plan verifies conditional writes before connecting and stores planner documents under `day-plan-v1/` in that folder. Use private collections and accounts you trust with the contents. Stored notes and sync files are readable to the server operator. Native builds keep credentials in the platform keychain. Browsers retain the password for the current session and require a server that permits cross-origin WebDAV and exposes ETag. The web app stores SQLite in the browser’s origin-private file system. On static HTTPS hosts such as GitHub Pages, its service worker enables cross-origin isolation on the first visit and reloads the same URL.
+Under **WebDAV sync**, select or enter the HTTPS server, enter the folder, username and app password, then choose **Connect and sync**. Use the same folder on every device. Day-Plan verifies conditional writes before connecting and stores planner documents under `day-plan-v2/` in that folder. Use private collections and accounts you trust with the contents. Stored notes and sync files are readable to the server operator. Native builds keep credentials in the platform keychain. Browsers retain the password for the current session and require a server that permits cross-origin WebDAV and exposes ETag. The web app stores SQLite in the browser’s origin-private file system. On static HTTPS hosts such as GitHub Pages, its service worker enables cross-origin isolation on the first visit and reloads the same URL.
 
 **Allow limited networks** defaults to on for each device. **Sync now** and pull-to-refresh
 can use cellular, personal hotspots and Low Data Mode. Turn the switch off to restrict
@@ -32,14 +32,31 @@ unrestricted connection.
 
 The local SQLite database stores each document and its causal history together. Task status, title, notes, start, deadline, reminder, project, heading, per-list order, and each tag have separate causal registers. Quick entry commits its checklist and task together. Completing a repeating task derives the next task and checklist IDs deterministically so concurrent offline completions can merge. Concurrent title and note edits are available in the editor until a version is chosen. Completion and trash take precedence over concurrent reopen and restore. A later edit made after observing both versions supersedes them. A missing server file is repaired from local state.
 
-Each pass reads the server's complete collection listings, skips unchanged strong validators, merges each changed document and conditionally writes it. A verified readback is merged with current SQLite state inside one transaction. A receipt is saved only if the local result equals the verified server document. Sync runs while the app is open and after edits. Pull down at the top of a planner list on touch and overscroll-capable hosts. **Sync now** in the list menu or WebDAV settings works on every platform. Choose **Change sync folder** to merge the local planner with a different folder. The previous connection stays active until the replacement is verified. Disconnecting keeps the local planner and the remote files. Upgrading preserves a single existing connection. If several folders were configured, choose one to resume sync.
+The [day-sync collection engine](https://github.com/daybrite/day-sync/blob/main/docs/document-collections.md)
+groups planner documents into at most 16 compressed files by the first hex digit of
+their IDs. Each file has an 8 MiB limit both before and after compression. A change
+report or a single directory listing identifies the files to fetch. A small edit
+transfers the whole affected file. A new device can load the library in 17 requests
+on a server with strong listing ETags, excluding enrollment. The client verifies
+writes and merges with the latest local state before saving a receipt. A simultaneous
+local edit stays queued.
+
+Automatic sync coalesces typing for two seconds, with a ten-second deadline. Idle
+checks gradually slow from 15 seconds to four minutes. Foreground entry requests a
+refresh. Pull down on a planner list or use **Sync now** for a manual check.
+**Change sync folder** merges local documents into the selected folder after successful
+verification. Disconnecting keeps both the local planner and remote files.
+
+This development version starts with `day-plan-v2.sqlite` and a new server directory.
+It leaves earlier databases and server files untouched and does not migrate them.
+Use the same version on all devices.
 
 For the device round-trip test, set `DAY_PLAN_TEST_DAV_URL`, `DAY_PLAN_TEST_DAV_USER`, and `DAY_PLAN_TEST_DAV_PASSWORD` for a dedicated writable HTTPS test collection. Run `python3 scripts/test-device-sync.py --ios <simulator-uuid> --android <emulator-serial>`. It creates one uniquely named synthetic task, edits and completes it on Android, and reads it on a fresh iOS replica. The fixture remains in the test collection’s Logbook.
 
 ## Project structure
 
 - `src/model.rs` defines document validation, merge rules, and smart views.
-- `src/database.rs` owns SQLite transactions and synchronization receipts.
+- `src/database.rs` opens the shared collection and owns planner-specific SQLite transactions.
 - `src/sync.rs` exchanges planner documents through day-sync and day-webdav.
 - `src/scene.rs`, `navigation.rs`, `editor.rs`, `organize.rs`, and `accounts.rs` connect the model to native controls.
 - `resource/locales/` holds the interface strings and sample planner entries in all 13 supported languages. The store walkthrough uses the sample entries in each locale’s `showcase.ftl`.

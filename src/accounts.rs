@@ -12,7 +12,7 @@ use day_piece_webdav_settings::activity::{MANUAL_LIMITED_NETWORKS, sync_policy};
 use day_piece_webdav_settings::{AccountFields, Labels, SectionLabels, account_sections};
 use day_sync_webdav::{
     WebDavStore,
-    webdav::{Authentication, Client, ConnectionStep, Endpoint, Error, Policy, ResourcePath},
+    webdav::{Authentication, Client, Endpoint, Error, Policy},
 };
 
 fn store(url: &str, user: &str, password: String, policy: Policy) -> Result<WebDavStore, Failure> {
@@ -44,7 +44,7 @@ fn report(e: Failure) -> String {
         Failure::Storage => res::str::storage_failed(),
         Failure::Data => res::str::sync_invalid(),
         Failure::Access => res::str::sync_access(),
-        Failure::Network => res::str::sync_network(),
+        Failure::Network | Failure::Retry(_) => res::str::sync_network(),
         Failure::Metered | Failure::DataSaver if MANUAL_LIMITED_NETWORKS.get_untracked() => {
             res::str::dav_restricted_manual(res::str::sync_now().format())
         }
@@ -108,16 +108,31 @@ fn start_sync(sc: Scene, manual: bool) {
         return;
     };
     sc.busy.set(true);
-    sc.dirty.set(false);
+    sc.schedule.update(day_sync::schedule::Schedule::started);
     sc.sync_message.set(res::str::syncing().format());
     sc.owner.enter(|| {
         day::task(async move {
             let result = async {
                 let p = password(sc, &account).await?;
                 let store = store(&account.url, &account.username, p, sync_policy(manual))?;
-                exchange(&sc.db.get_untracked(), &store, |d| sc.accept(d)).await
+                exchange(&sc.db.get_untracked(), &store, |docs| {
+                    sc.library
+                        .update(|lib| lib.extend(docs.into_iter().map(|d| (d.id.clone(), d))));
+                })
+                .await
             }
             .await;
+            sc.schedule.update(|schedule| match &result {
+                Ok(r) => {
+                    schedule.succeeded(r.pages > 0);
+                    if r.pending > 0 {
+                        schedule.edited();
+                    }
+                }
+                Err(Failure::Retry(wait)) => schedule.failed(*wait),
+                Err(Failure::Network | Failure::Storage) => schedule.failed(0),
+                Err(_) => schedule.failed(60),
+            });
             sc.sync_message.set(match result {
                 Err(e @ (Failure::Metered | Failure::DataSaver)) => report(e),
                 Err(e) => res::str::server_problem(res::str::ServerProblem {
@@ -125,8 +140,8 @@ fn start_sync(sc: Scene, manual: bool) {
                     reason: report(e),
                 })
                 .format(),
-                Ok(()) if sc.dirty.get_untracked() => res::str::sync_pending().format(),
-                Ok(()) => res::str::synced().format(),
+                Ok(r) if r.pending > 0 => res::str::sync_pending().format(),
+                Ok(_) => res::str::synced().format(),
             });
             sc.busy.set(false);
         })
@@ -145,22 +160,17 @@ fn connection_error(error: Error) -> Failure {
 }
 
 async fn verify_folder(client: &Client, create_missing: bool) -> Result<(), Failure> {
-    match client.check_document_collection().await {
-        Ok(()) => return Ok(()),
-        Err(e)
-            if create_missing
-                && e.step == ConnectionStep::OpenCollection
-                && matches!(e.source, Error::Status { status: 404, .. }) => {}
-        Err(e) => return Err(connection_error(e.source)),
-    }
-    match client.mkcol(&ResourcePath::root()).await {
-        Ok(_) | Err(Error::Status { status: 405, .. }) => {}
-        Err(e) => return Err(connection_error(e)),
-    }
     client
-        .check_document_collection()
+        .check_document_folder(create_missing)
         .await
-        .map_err(|e| connection_error(e.source))
+        .map_err(|e| {
+            day::debug!(
+                "WebDAV enrollment {:?} failed ({})",
+                e.step,
+                e.source.diagnostic_code()
+            );
+            connection_error(e.source)
+        })
 }
 
 fn forget_credential(previous: Option<&Account>, next: Option<&Account>) {

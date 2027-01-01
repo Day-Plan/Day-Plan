@@ -9,7 +9,7 @@ contact-phone = "3107337836"
 review-notes = """
 Day-Plan opens in the Inbox and works offline without an account. Add a task, open its details, and enter notes or checklist steps. Set its start date to Today to see it in the Today list. Under Projects and areas, create a project, then assign the task to it in its details.
 
-To test optional sync, open WebDAV sync on two devices. On each, enter the same writable HTTPS WebDAV folder and credentials, then choose Connect and sync. The app saves its files in a day-plan-v1 subfolder.
+To test optional sync, open WebDAV sync on two devices. On each, enter the same writable HTTPS WebDAV folder and credentials, then choose Connect and sync. The app saves its files in a day-plan-v2 subfolder.
 """
 
 [storefront.metadata]
