@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "day-plan"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "calcard",
  "chrono",
